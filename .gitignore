@@ -5,3 +5,7 @@ __pycache__/
 node_modules/
 dist/
 .env.local
+venv/
+.env
+.idea/
+.vscode/
