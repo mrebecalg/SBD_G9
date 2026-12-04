@@ -1,4 +1,4 @@
--- Modulo: Rutas
+-- Modulo: Movilidad
 
 DROP TABLE IF EXISTS incidencia CASCADE;
 DROP TABLE IF EXISTS recorrido CASCADE;
