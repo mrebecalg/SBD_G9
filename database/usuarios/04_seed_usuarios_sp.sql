@@ -1,14 +1,8 @@
 -- Autor: María Rebeca López
--- Modulo: Usuarios (Datos de prueba - Seed)
 -- Contrasena plana de prueba para todos los usuarios: Rutas2026*
 -- Hash bcrypt ($2b$12$): $2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW
 
--- Limpieza segura para permitir re-ejecucion (ON DELETE CASCADE en subclases)
-DELETE FROM usuario;
-
--- ============================================================================
--- 1. VISITANTES (10 registros: 6 venezolanos y 4 extranjeros)
--- ============================================================================
+-- VISITANTES
 
 CALL sp_registrar_visitante(
     'V-28451203',
@@ -150,9 +144,7 @@ CALL sp_registrar_visitante(
     NULL
 );
 
--- ============================================================================
--- 2. GUIAS CERTIFICADOS (6 registros)
--- ============================================================================
+-- GUIAS
 
 CALL sp_registrar_guia(
     'RTN-1001',
@@ -226,9 +218,7 @@ CALL sp_registrar_guia(
     ARRAY['Turismo Costero', 'Gastronomia Insular']
 );
 
--- ============================================================================
--- 3. COMERCIOS / ALIADOS (5 registros)
--- ============================================================================
+-- COMERCIOS
 
 CALL sp_registrar_comercio(
     'J-30124567-8',
@@ -290,9 +280,7 @@ CALL sp_registrar_comercio(
     '21:30'
 );
 
--- ============================================================================
--- 4. INSTITUCIONES PATRIMONIALES (3 registros)
--- ============================================================================
+-- INSTITUCIONES
 
 CALL sp_registrar_institucion(
     'G-20001234-5',

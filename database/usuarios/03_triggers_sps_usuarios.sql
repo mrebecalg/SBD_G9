@@ -1,9 +1,6 @@
 -- Autor: María Rebeca López
--- Modulo: Usuarios (Triggers y Procedimientos Almacenados)
 
--- ============================================================================
--- LIMPIEZA PREVIA PARA RE-EJECUCION
--- ============================================================================
+-- LIMPIEZA
 
 DROP TRIGGER IF EXISTS trg_disyuncion_visitante ON visitante;
 DROP TRIGGER IF EXISTS trg_disyuncion_institucion ON institucion;
@@ -33,11 +30,8 @@ DROP PROCEDURE IF EXISTS sp_registrar_institucion;
 DROP PROCEDURE IF EXISTS sp_registrar_guia;
 DROP PROCEDURE IF EXISTS sp_registrar_comercio;
 
--- ============================================================================
--- 1. ESPECIALIZACION DISJUNTA Y TOTAL DE USUARIO Y VALIDADOR (RER-17 Y RER-18)
--- ============================================================================
+-- DISYUNCION Y TOTALIDAD DE USUARIO Y VALIDADOR
 
--- Impide que un mismo id_usuario exista en mas de una subclase
 CREATE OR REPLACE FUNCTION fn_chk_disyuncion_usuario()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -102,7 +96,7 @@ CREATE TRIGGER trg_disyuncion_validador
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_disyuncion_usuario();
 
--- Garantiza al cierre de la transaccion que todo usuario pertenezca exactamente a una subclase
+-- TOTALIDAD DE USUARIO
 CREATE OR REPLACE FUNCTION fn_chk_totalidad_usuario()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -113,7 +107,6 @@ DECLARE
 BEGIN
     v_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.id_usuario ELSE NEW.id_usuario END;
 
-    -- Si el usuario ya fue eliminado (ej. ON DELETE CASCADE), no hay violacion
     IF NOT EXISTS (SELECT 1 FROM usuario WHERE id_usuario = v_id) THEN
         RETURN NULL;
     END IF;
@@ -162,7 +155,7 @@ CREATE CONSTRAINT TRIGGER trg_totalidad_usuario_del_comercio
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_totalidad_usuario();
 
--- Garantiza al cierre de la transaccion que todo validador pertenezca exactamente a guia o comercio
+-- TOTALIDAD DE VALIDADOR
 CREATE OR REPLACE FUNCTION fn_chk_totalidad_validador()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -207,9 +200,7 @@ CREATE CONSTRAINT TRIGGER trg_totalidad_validador_del_comercio
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_totalidad_validador();
 
--- ============================================================================
--- 2. DISYUNCION DE RIF ENTRE COMERCIO E INSTITUCION (RER-21)
--- ============================================================================
+-- DISYUNCION DE RIF
 
 CREATE OR REPLACE FUNCTION fn_chk_disyuncion_rif()
 RETURNS TRIGGER
@@ -242,9 +233,7 @@ CREATE TRIGGER trg_disyuncion_rif_institucion
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_disyuncion_rif();
 
--- ============================================================================
--- 3. IDIOMAS Y ESPECIALIDADES OBLIGATORIOS DEL GUIA (RER-23)
--- ============================================================================
+-- IDIOMAS Y ESPECIALIDADES DEL GUIA
 
 CREATE OR REPLACE FUNCTION fn_chk_guia_idiomas_especialidades()
 RETURNS TRIGGER
@@ -253,7 +242,6 @@ AS $$
 DECLARE
     v_id VARCHAR(100);
 BEGIN
-    -- En caso de UPDATE que cambie id_usuario en tablas hijas, verificar tambien el guia anterior
     IF TG_OP = 'UPDATE' AND OLD.id_usuario IS DISTINCT FROM NEW.id_usuario THEN
         IF EXISTS (SELECT 1 FROM guia WHERE id_usuario = OLD.id_usuario) THEN
             IF NOT EXISTS (SELECT 1 FROM guia_idioma WHERE id_usuario = OLD.id_usuario) THEN
@@ -301,11 +289,8 @@ CREATE CONSTRAINT TRIGGER trg_guia_min_idiomas_esp_especialidad
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_guia_idiomas_especialidades();
 
--- ============================================================================
--- 4. PROCEDIMIENTOS ALMACENADOS TRANSACCIONALES DE REGISTRO
--- ============================================================================
+-- PROCEDIMIENTOS ALMACENADOS
 
--- Registro atomico de visitante (usuario + visitante + accesibilidades opcionales)
 CREATE OR REPLACE PROCEDURE sp_registrar_visitante(
     p_documento_identidad VARCHAR(100),
     p_contrasena VARCHAR(255),
@@ -364,7 +349,6 @@ BEGIN
 END;
 $$;
 
--- Registro atomico de institucion (usuario + institucion)
 CREATE OR REPLACE PROCEDURE sp_registrar_institucion(
     p_rif VARCHAR(20),
     p_contrasena VARCHAR(255),
@@ -398,7 +382,6 @@ BEGIN
 END;
 $$;
 
--- Registro atomico de guia (usuario + validador + guia + idiomas + especialidades)
 CREATE OR REPLACE PROCEDURE sp_registrar_guia(
     p_rtn VARCHAR(50),
     p_licencia VARCHAR(50),
@@ -469,7 +452,6 @@ BEGIN
 END;
 $$;
 
--- Registro atomico de comercio (usuario + validador + comercio)
 CREATE OR REPLACE PROCEDURE sp_registrar_comercio(
     p_rif VARCHAR(20),
     p_contrasena VARCHAR(255),
