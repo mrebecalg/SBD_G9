@@ -1,7 +1,31 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI()
+from app.core.database import get_db
+
+app = FastAPI(title="Rutas Venezuela API - SBD_G9")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 @app.get("/")
 def read_root():
     return {"mensaje": "API SBD_G9 funcionando"}
+
+
+@app.get("/api/health/db")
+def health_db(conn=Depends(get_db)):
+    with conn.cursor() as cur:
+        cur.execute("SELECT current_database() AS database, NOW() AS server_time;")
+        row = cur.fetchone()
+    return {
+        "status": "ok",
+        "database": row["database"],
+        "server_time": row["server_time"].isoformat(),
+    }
