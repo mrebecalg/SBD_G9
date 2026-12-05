@@ -1,7 +1,7 @@
 -- Autor: Andrés De La Rosa
 -- Modulo: Territorio
 -- Script 05: Triggers de las restricciones explícitas de varias filas
---
+
 -- Restricciones del módulo y dónde se cumplen:
 --   RER-01 jerarquía territorial completa ........ triggers (este script)
 --   RER-02 recurso 3D único por hito ............. UNIQUE en 01
@@ -12,14 +12,8 @@
 --   RER-07 hito cerrado sin eventos vigentes ..... triggers (este script)
 --   RER-08 hito frente a incidencias críticas .... triggers (este script)
 --   RER-31 todo hito tiene al menos una categoría  triggers (este script)
---
--- Orden: correr DESPUÉS de 01_tablas_territorio.sql y de las tablas de
--- movilidad (RER-08 usa la tabla incidencia). Se puede correr varias
--- veces: cada trigger se borra antes de crearse.
---
--- RER-01 y RER-31 son CONSTRAINT TRIGGER diferidos: se revisan al hacer
--- COMMIT, así un estado y su primer municipio (o un hito y su primera
--- categoría) se insertan en la misma transacción.
+
+
 
 
 -- =====================================================================

@@ -2,9 +2,10 @@
 -- Modulo: Territorio
 -- Script 99: BORRA los triggers y funciones del módulo Territorio
 --
--- Deshace 05_triggers_territorio.sql (y lo que dejaba la versión vieja
--- del esquema). No toca tablas ni datos. Se puede correr varias veces.
--- Para volver a crearlos: 05_triggers_territorio.sql.
+-- Deshace 05_triggers_territorio.sql y 06_procedimientos_territorio.sql
+-- (y lo que dejaba la versión vieja del esquema). No toca tablas ni datos. Se puede correr varias veces.
+-- Para volver a crearlos: 05_triggers_territorio.sql y luego
+-- 06_procedimientos_territorio.sql.
 
 BEGIN;
 
@@ -41,7 +42,7 @@ DROP FUNCTION IF EXISTS public.fn_tg_rer05_mover_hito();
 DROP FUNCTION IF EXISTS public.fn_tg_rer08_hito_disponible();
 DROP FUNCTION IF EXISTS public.fn_tg_rer08_incidencia_critica();
 
--- 3. Funciones de la versión vieja del esquema
+-- 3. Procedimientos y funciones del script 06 (y de la versión vieja)
 DROP FUNCTION  IF EXISTS public.fn_rer01_estado_tiene_municipio();
 DROP FUNCTION  IF EXISTS public.fn_rer01_municipio_tiene_parroquia();
 DROP FUNCTION  IF EXISTS public.fn_rer31_hito_tiene_categoria();
@@ -55,6 +56,7 @@ DROP FUNCTION  IF EXISTS public.fn_registrar_hito(varchar, varchar, boolean, tim
 DROP PROCEDURE IF EXISTS public.sp_registrar_estado(varchar, varchar, varchar);
 DROP PROCEDURE IF EXISTS public.sp_registrar_municipio(varchar, varchar, varchar);
 DROP FUNCTION  IF EXISTS public.fn_anclajes_cercanos(numeric, numeric, numeric, numeric);
+DROP FUNCTION  IF EXISTS public.fn_rutas_de_hito(integer);
 
 -- 4. Función auxiliar
 DROP FUNCTION IF EXISTS public.fn_distancia_m(numeric, numeric, numeric, numeric);
