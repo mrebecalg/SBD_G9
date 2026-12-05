@@ -1,10 +1,10 @@
 """Módulo 1 · Restricciones de varias filas validadas en FastAPI.
 Autor: Andrés De La Rosa.
 
-Por acuerdo del grupo, por ahora la base NO tiene triggers ni funciones
-(quedaron en database/territorio/90_triggers_funciones_PENDIENTE.sql).
-Las reglas que esos triggers cuidaban se validan aquí, dentro de la misma
-transacción que hace el cambio, con los mismos mensajes.
+Estas mismas reglas viven en la base como triggers
+(database/territorio/05_triggers_territorio.sql). Aquí se revisan antes,
+dentro de la misma transacción y con los mismos mensajes, para responder
+con un error claro sin depender de que el trigger esté instalado.
 
 Las restricciones de una sola fila (CHECK, UNIQUE, FK) siguen en la base.
 """

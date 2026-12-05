@@ -1,58 +1,68 @@
--- Autor: Andrés De La Rosa (CI 31307857)
--- Proyecto: Rutas Venezuela (SBD_G9)
--- Módulo 1: Territorio y Patrimonio (Hitos Turísticos)
--- Script 99: BORRA de la base los triggers, funciones y procedimientos del
--- Módulo 1 (los que creaba la versión anterior del esquema).
+-- Autor: Andrés De La Rosa
+-- Modulo: Territorio
+-- Script 99: BORRA los triggers y funciones del módulo Territorio
 --
--- Úsalo UNA vez en el SQL Editor de Supabase. No toca tablas ni datos:
--- solo quita la lógica. Las reglas que hacían los triggers las valida
--- ahora FastAPI (backend/modulo1). Se puede correr varias veces sin error
--- (IF EXISTS). Para volver a crearlos: 90_triggers_funciones_PENDIENTE.sql.
+-- Deshace 05_triggers_territorio.sql (y lo que dejaba la versión vieja
+-- del esquema). No toca tablas ni datos. Se puede correr varias veces.
+-- Para volver a crearlos: 05_triggers_territorio.sql.
 
 BEGIN;
 
--- 1. Triggers (tabla por tabla)
-DROP TRIGGER IF EXISTS tg_rer01_estado_ins    ON estado;
-DROP TRIGGER IF EXISTS tg_rer01_municipio_del ON municipio;
-DROP TRIGGER IF EXISTS tg_rer01_municipio_ins ON municipio;
-DROP TRIGGER IF EXISTS tg_rer01_parroquia_del ON parroquia;
-DROP TRIGGER IF EXISTS tg_rer31_hito_ins      ON hito_turistico;
-DROP TRIGGER IF EXISTS tg_rer07_hito          ON hito_turistico;
-DROP TRIGGER IF EXISTS tg_rer05_hito          ON hito_turistico;
-DROP TRIGGER IF EXISTS tg_rer31_hc_del        ON hito_categoria;
-DROP TRIGGER IF EXISTS tg_rer03_evento        ON evento;
-DROP TRIGGER IF EXISTS tg_rer07_evento        ON evento;
-DROP TRIGGER IF EXISTS tg_rer05_anclaje       ON punto_anclaje;
+-- 1. Triggers
+DROP TRIGGER IF EXISTS tg_rer01_estado_ins         ON public.estado;
+DROP TRIGGER IF EXISTS tg_rer01_municipio_del      ON public.municipio;
+DROP TRIGGER IF EXISTS tg_rer01_municipio_ins      ON public.municipio;
+DROP TRIGGER IF EXISTS tg_rer01_parroquia_del      ON public.parroquia;
+DROP TRIGGER IF EXISTS tg_rer31_hito_ins           ON public.hito_turistico;
+DROP TRIGGER IF EXISTS tg_rer07_hito               ON public.hito_turistico;
+DROP TRIGGER IF EXISTS tg_rer05_hito               ON public.hito_turistico;
+DROP TRIGGER IF EXISTS tg_rer08_hito               ON public.hito_turistico;
+DROP TRIGGER IF EXISTS tg_rer31_hito_categoria_del ON public.hito_categoria;
+DROP TRIGGER IF EXISTS tg_rer31_hc_del             ON public.hito_categoria;
+DROP TRIGGER IF EXISTS tg_rer03_evento             ON public.evento;
+DROP TRIGGER IF EXISTS tg_rer07_evento             ON public.evento;
+DROP TRIGGER IF EXISTS tg_rer05_anclaje            ON public.punto_anclaje;
+DO $$
+BEGIN
+    IF to_regclass('public.incidencia') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS tg_rer08_incidencia ON public.incidencia;
+    END IF;
+END $$;
 
--- 2. Funciones de los triggers
-DROP FUNCTION IF EXISTS fn_rer01_estado_tiene_municipio();
-DROP FUNCTION IF EXISTS fn_rer01_municipio_tiene_parroquia();
-DROP FUNCTION IF EXISTS fn_rer31_hito_tiene_categoria();
-DROP FUNCTION IF EXISTS fn_rer03_evento_sin_solape();
-DROP FUNCTION IF EXISTS fn_rer07_evento_en_hito_cerrado();
-DROP FUNCTION IF EXISTS fn_rer07_cerrar_hito();
-DROP FUNCTION IF EXISTS fn_rer05_anclaje_cerca_de_hito();
-DROP FUNCTION IF EXISTS fn_rer05_mover_hito();
+-- 2. Funciones de los triggers (nombres actuales)
+DROP FUNCTION IF EXISTS public.fn_tg_rer01_estado_con_municipio();
+DROP FUNCTION IF EXISTS public.fn_tg_rer01_municipio_con_parroquia();
+DROP FUNCTION IF EXISTS public.fn_tg_rer31_hito_con_categoria();
+DROP FUNCTION IF EXISTS public.fn_tg_rer03_evento_sin_solape();
+DROP FUNCTION IF EXISTS public.fn_tg_rer07_evento_en_hito_cerrado();
+DROP FUNCTION IF EXISTS public.fn_tg_rer07_cerrar_hito();
+DROP FUNCTION IF EXISTS public.fn_tg_rer05_anclaje_cerca_de_hito();
+DROP FUNCTION IF EXISTS public.fn_tg_rer05_mover_hito();
+DROP FUNCTION IF EXISTS public.fn_tg_rer08_hito_disponible();
+DROP FUNCTION IF EXISTS public.fn_tg_rer08_incidencia_critica();
 
--- 3. Funciones y procedimientos de registro y consulta
-DROP FUNCTION  IF EXISTS fn_registrar_hito(varchar, varchar, boolean, time, time,
+-- 3. Funciones de la versión vieja del esquema
+DROP FUNCTION  IF EXISTS public.fn_rer01_estado_tiene_municipio();
+DROP FUNCTION  IF EXISTS public.fn_rer01_municipio_tiene_parroquia();
+DROP FUNCTION  IF EXISTS public.fn_rer31_hito_tiene_categoria();
+DROP FUNCTION  IF EXISTS public.fn_rer03_evento_sin_solape();
+DROP FUNCTION  IF EXISTS public.fn_rer07_evento_en_hito_cerrado();
+DROP FUNCTION  IF EXISTS public.fn_rer07_cerrar_hito();
+DROP FUNCTION  IF EXISTS public.fn_rer05_anclaje_cerca_de_hito();
+DROP FUNCTION  IF EXISTS public.fn_rer05_mover_hito();
+DROP FUNCTION  IF EXISTS public.fn_registrar_hito(varchar, varchar, boolean, time, time,
                          numeric, numeric, numeric, varchar, varchar, varchar, text[]);
-DROP PROCEDURE IF EXISTS sp_registrar_estado(varchar, varchar, varchar);
-DROP PROCEDURE IF EXISTS sp_registrar_municipio(varchar, varchar, varchar);
-DROP FUNCTION  IF EXISTS fn_anclajes_cercanos(numeric, numeric, numeric, numeric);
-DROP FUNCTION  IF EXISTS fn_distancia_m(numeric, numeric, numeric, numeric);
+DROP PROCEDURE IF EXISTS public.sp_registrar_estado(varchar, varchar, varchar);
+DROP PROCEDURE IF EXISTS public.sp_registrar_municipio(varchar, varchar, varchar);
+DROP FUNCTION  IF EXISTS public.fn_anclajes_cercanos(numeric, numeric, numeric, numeric);
+
+-- 4. Función auxiliar
+DROP FUNCTION IF EXISTS public.fn_distancia_m(numeric, numeric, numeric, numeric);
 
 COMMIT;
 
--- Comprobación: ambas consultas deben salir vacías
-SELECT tgname AS trigger_que_queda
-  FROM pg_trigger
- WHERE NOT tgisinternal AND tgrelid::regclass::text IN
-       ('estado', 'municipio', 'parroquia', 'hito_turistico', 'hito_categoria', 'evento', 'punto_anclaje');
-
-SELECT proname AS funcion_que_queda
-  FROM pg_proc
- WHERE pronamespace = 'public'::regnamespace
-   AND (proname LIKE 'fn\_rer%' OR proname IN
-        ('fn_registrar_hito', 'sp_registrar_estado', 'sp_registrar_municipio',
-         'fn_anclajes_cercanos', 'fn_distancia_m'));
+-- Comprobación: debe salir vacía
+SELECT tgrelid::regclass AS tabla, tgname AS trigger_que_queda
+FROM pg_trigger
+WHERE NOT tgisinternal
+  AND tgname LIKE 'tg\_rer%';

@@ -1,27 +1,26 @@
 """Módulo 1 · Conexión a PostgreSQL (Supabase) con un pool de conexiones.
 Autor: Andrés De La Rosa.
 
-El resto del backend (Módulo 2) trabaja en memoria; solo los endpoints del
-Módulo 1 usan la base. Por eso el pool se abre "perezoso": la primera vez
-que un endpoint del Módulo 1 pide una conexión. Si falta DATABASE_URL en
-backend/.env, el Módulo 2 sigue funcionando y el Módulo 1 responde 503.
+Usa la MISMA configuración que el resto del grupo (backend/.env con
+DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, DB_SSLMODE, leída en
+app/core/config.py). Si existe DATABASE_URL en el .env, se usa esa.
+El pool se abre "perezoso": la primera vez que un endpoint lo pide.
 
-Usamos SQL directo con psycopg (sin ORM). Las restricciones de una fila
-(CHECK, UNIQUE, FK) viven en la base; las de varias filas, por ahora, en
-reglas.py (el grupo acordó no usar triggers ni funciones todavía).
+Usamos SQL directo con psycopg 3 (sin ORM). Las restricciones de una fila
+(CHECK, UNIQUE, FK) y las de varias filas (triggers de
+database/territorio/05_triggers_territorio.sql) viven en la base;
+reglas.py las revisa también antes, para dar el mensaje sin ir y volver.
 """
 import os
 import threading
-from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import HTTPException
 from psycopg import errors
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-# backend/.env (funciona aunque uvicorn se lance desde otra carpeta)
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+from app.core import config  # carga backend/.env
+
 
 _pool: ConnectionPool | None = None
 _candado = threading.Lock()
@@ -32,13 +31,18 @@ def _obtener_pool() -> ConnectionPool:
     with _candado:
         if _pool is None:
             url = os.getenv("DATABASE_URL")
-            if not url:
-                raise HTTPException(503, "Módulo 1: falta DATABASE_URL en backend/.env (ver backend/.env.example)")
+            if not url and not config.DB_PASSWORD:
+                raise HTTPException(503, "Módulo 1: faltan los datos DB_* en backend/.env (ver backend/.env.example)")
+            datos = {} if url else {
+                "host": config.DB_HOST, "port": config.DB_PORT, "dbname": config.DB_NAME,
+                "user": config.DB_USER, "password": config.DB_PASSWORD, "sslmode": config.DB_SSLMODE,
+            }
             _pool = ConnectionPool(
-                conninfo=url,
+                conninfo=url or "",
                 min_size=1,
                 max_size=5,
                 kwargs={
+                    **datos,
                     "row_factory": dict_row,
                     # Necesario con el "Transaction pooler" de Supabase (puerto 6543):
                     # ese pooler no soporta sentencias preparadas. En local no estorba.
