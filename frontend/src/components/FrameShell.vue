@@ -39,6 +39,7 @@ const sesion_usuario = inject('sesion_usuario', ref(null))
 const MENU_POR_ROL = {
   visitante: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'guias', label: 'Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Mis Credenciales' },
     { id: 'evaluacion', label: 'Emitir Evaluación' },
@@ -47,6 +48,7 @@ const MENU_POR_ROL = {
   ],
   guia: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'guias', label: 'Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar/Canjear Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
@@ -54,6 +56,7 @@ const MENU_POR_ROL = {
   ],
   comercio: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'guias', label: 'Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar/Canjear Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
@@ -61,6 +64,7 @@ const MENU_POR_ROL = {
   ],
   institucion: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'guias', label: 'Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Credenciales (consulta)' },
     { id: 'comunidad', label: 'Valoraciones' },
@@ -69,10 +73,10 @@ const MENU_POR_ROL = {
 }
 
 const ETIQUETAS_ROL = {
-  visitante: { nombre: 'Visitante', pill: 'blue' },
-  guia: { nombre: 'Guía', pill: 'red' },
-  comercio: { nombre: 'Comercio', pill: 'yel' },
-  institucion: { nombre: 'Institución', pill: 'w' },
+  visitante: { nombre: 'Visitante', pill: 'blue', colorTexto: '#0B54B8' },
+  guia: { nombre: 'Guía', pill: 'red', colorTexto: '#C70D0E' },
+  comercio: { nombre: 'Comercio', pill: 'yel', colorTexto: '#7A4A00' },
+  institucion: { nombre: 'Institución', pill: 'w', colorTexto: '#0B54B8' },
 }
 
 const esta_autenticado = computed(() => Boolean(sesion_usuario?.value))
@@ -107,6 +111,13 @@ const clase_pildora_rol = computed(() => {
   if (props.rol_clave === 'i') return 'w'
   return 'blue'
 })
+
+const color_texto_salir = computed(() => {
+  if (esta_autenticado.value && ETIQUETAS_ROL[rol_real.value]) {
+    return ETIQUETAS_ROL[rol_real.value].colorTexto
+  }
+  return '#0B54B8'
+})
 </script>
 
 <template>
@@ -139,6 +150,7 @@ const clase_pildora_rol = computed(() => {
           <button
             type="button"
             class="btn-salir"
+            :style="{ color: color_texto_salir, borderColor: color_texto_salir }"
             @click="emit('cerrar_sesion')"
           >
             Cerrar sesión
@@ -189,17 +201,17 @@ const clase_pildora_rol = computed(() => {
   border-radius: 999px;
 }
 .btn-salir {
-  background: transparent;
-  border: 1px solid #C70D0E;
-  color: #C70D0E;
+  background: #ffffff;
+  border: 1.5px solid currentColor;
   font-size: 12px;
   font-weight: 700;
-  padding: 5px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
   cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
 }
 .btn-salir:hover {
-  background: #C70D0E;
-  color: #fff;
+  background: #f5f7fa;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
 }
 </style>

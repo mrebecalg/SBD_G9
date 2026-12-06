@@ -4,6 +4,7 @@ import ModuloPendiente from './components/ModuloPendiente.vue'
 import CredencialesView from './views/CredencialesView.vue'
 import EvaluacionView from './views/EvaluacionView.vue'
 import ExperienciasView from './views/ExperienciasView.vue'
+import GuiasView from './views/GuiasView.vue'
 import LoginView from './views/LoginView.vue'
 import RegisterProfileView from './views/RegisterProfileView.vue'
 import ReportesView from './views/ReportesView.vue'
@@ -24,10 +25,10 @@ const MAPA_ROLES = {
 }
 
 const PANTALLAS_PERMITIDAS_POR_ROL = {
-  visitante: new Set(['perfil', 'experiencias', 'credenciales', 'evaluacion', 'comunidad', 'reportes']),
-  guia: new Set(['perfil', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
-  comercio: new Set(['perfil', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
-  institucion: new Set(['perfil', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
+  visitante: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'evaluacion', 'comunidad', 'reportes']),
+  guia: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
+  comercio: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
+  institucion: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
 }
 
 const PANTALLAS_INTEGRACION = new Set([
@@ -123,6 +124,16 @@ onMounted(async () => {
       :rol_actual="rol_activo.nombre"
       :clave_rol_actual="rol_activo.clave"
       :usuario_autenticado="usuario_autenticado"
+      @navegar="navegar_a_pantalla"
+      @perfil_actualizado="(datos) => (usuario_autenticado = datos)"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+
+    <!-- 2.5 Directorio de Guías Certificados (P9 y P11) -->
+    <GuiasView
+      v-else-if="pantalla_actual === 'guias'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
       @navegar="navegar_a_pantalla"
       @cerrar_sesion="cerrar_sesion_usuario"
     />

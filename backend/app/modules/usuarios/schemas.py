@@ -76,3 +76,64 @@ class InstitucionRegistroRequest(BaseModel):
     nivel_territorial: Literal["nacional", "estadal", "municipal"]
     funcionario_enlace: str = Field(..., min_length=2, max_length=120)
     decreto_adscripcion: str = Field(..., min_length=2, max_length=150)
+
+
+class PerfilUpdateRequest(BaseModel):
+    nueva_contrasena: Optional[str] = Field(default=None, max_length=255)
+
+    # Visitante / Guia
+    nombre: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    segundo_nombre: Optional[str] = Field(default=None, max_length=80)
+    apellido: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    segundo_apellido: Optional[str] = Field(default=None, max_length=80)
+    pais_origen: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    idioma_origen: Optional[str] = Field(default=None, min_length=2, max_length=60)
+    telefono_emergencia: Optional[str] = Field(default=None, min_length=5, max_length=30)
+    grupo_sanguineo: Optional[Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]] = None
+    accesibilidades: Optional[List[str]] = None
+
+    # Guia
+    acreditacion_oficial: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    anios_trayectoria: Optional[int] = Field(default=None, ge=0)
+    tarifa_horaria: Optional[Decimal] = Field(default=None, ge=0)
+    zona_asignada: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    idiomas: Optional[List[str]] = None
+    especialidades: Optional[List[str]] = None
+
+    # Comercio
+    razon_social: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    aforo: Optional[int] = Field(default=None, gt=0)
+    categoria_comercial: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    permiso_sanitario: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    cuenta_bancaria: Optional[str] = Field(default=None, min_length=5, max_length=40)
+    hora_apertura: Optional[time] = None
+    hora_cierre: Optional[time] = None
+
+    # Institucion
+    denominacion_oficial: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    nivel_territorial: Optional[Literal["nacional", "estadal", "municipal"]] = None
+    funcionario_enlace: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    decreto_adscripcion: Optional[str] = Field(default=None, min_length=2, max_length=150)
+
+
+class GuiaDirectorioItem(BaseModel):
+    id_usuario: str
+    nombre: str
+    apellido: str
+    rtn: str
+    licencia: str
+    acreditacion_oficial: str
+    anios_trayectoria: int
+    tarifa_horaria: float
+    zona_asignada: str
+    idiomas: List[str]
+    especialidades: List[str]
+    municipios_rutas: List[str]
+    costo_estimado: Optional[float] = None
+
+
+class GuiasDirectorioResponse(BaseModel):
+    items: List[GuiaDirectorioItem]
+    total: int
+    page: int
+    page_size: int

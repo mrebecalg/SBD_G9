@@ -1,6 +1,6 @@
 from datetime import time
 from decimal import Decimal
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 import psycopg2
 from fastapi import HTTPException, status
@@ -11,6 +11,7 @@ from app.modules.usuarios.schemas import (
     GuiaRegistroRequest,
     InstitucionRegistroRequest,
     LoginRequest,
+    PerfilUpdateRequest,
     VisitanteRegistroRequest,
 )
 
@@ -382,4 +383,341 @@ def obtener_perfil_completo(conn, id_usuario: str, rol: str) -> Dict[str, Any]:
         "id_usuario": id_usuario,
         "rol": rol,
         "perfil": perfil,
+    }
+
+
+def _limpiar_texto_opcional(valor: Optional[str]) -> Optional[str]:
+    if valor is None:
+        return None
+    limpio = valor.strip()
+    return limpio if limpio else None
+
+
+def actualizar_perfil(
+    conn,
+    id_usuario: str,
+    rol: str,
+    data: PerfilUpdateRequest,
+) -> Dict[str, Any]:
+    campos_enviados = data.model_fields_set
+
+    if data.nueva_contrasena is not None and data.nueva_contrasena.strip() != "":
+        if len(data.nueva_contrasena) < 6:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La nueva contrasena debe tener al menos 6 caracteres.",
+            )
+
+    try:
+        with conn.cursor() as cur:
+            if data.nueva_contrasena is not None and data.nueva_contrasena.strip() != "":
+                cur.execute(
+                    "UPDATE usuario SET contrasena = %s WHERE id_usuario = %s;",
+                    (hash_password(data.nueva_contrasena), id_usuario),
+                )
+
+            if rol == "visitante":
+                updates: List[str] = []
+                params: List[Any] = []
+                mapa_visitante = {
+                    "nombre": lambda v: v.strip(),
+                    "segundo_nombre": _limpiar_texto_opcional,
+                    "apellido": lambda v: v.strip(),
+                    "segundo_apellido": _limpiar_texto_opcional,
+                    "pais_origen": lambda v: v.strip(),
+                    "idioma_origen": lambda v: v.strip(),
+                    "telefono_emergencia": lambda v: v.strip(),
+                    "grupo_sanguineo": lambda v: v,
+                }
+                for campo, transform in mapa_visitante.items():
+                    if campo in campos_enviados:
+                        val = getattr(data, campo)
+                        if val is not None or campo in ("segundo_nombre", "segundo_apellido"):
+                            updates.append(f"{campo} = %s")
+                            params.append(transform(val))
+                if updates:
+                    params.append(id_usuario)
+                    cur.execute(
+                        f"UPDATE visitante SET {', '.join(updates)} WHERE id_usuario = %s;",
+                        tuple(params),
+                    )
+                if "accesibilidades" in campos_enviados and data.accesibilidades is not None:
+                    cur.execute(
+                        "DELETE FROM visitante_accesibilidad WHERE id_usuario = %s;",
+                        (id_usuario,),
+                    )
+                    for acc in data.accesibilidades:
+                        limpio = (acc or "").strip()
+                        if limpio:
+                            cur.execute(
+                                """
+                                INSERT INTO visitante_accesibilidad (id_usuario, accesibilidad)
+                                VALUES (%s, %s)
+                                ON CONFLICT (id_usuario, accesibilidad) DO NOTHING;
+                                """,
+                                (id_usuario, limpio),
+                            )
+
+            elif rol == "guia":
+                updates = []
+                params = []
+                mapa_guia = {
+                    "nombre": lambda v: v.strip(),
+                    "apellido": lambda v: v.strip(),
+                    "acreditacion_oficial": lambda v: v.strip(),
+                    "anios_trayectoria": lambda v: v,
+                    "tarifa_horaria": lambda v: v,
+                    "zona_asignada": lambda v: v.strip(),
+                }
+                for campo, transform in mapa_guia.items():
+                    if campo in campos_enviados and getattr(data, campo) is not None:
+                        updates.append(f"{campo} = %s")
+                        params.append(transform(getattr(data, campo)))
+                if updates:
+                    params.append(id_usuario)
+                    cur.execute(
+                        f"UPDATE guia SET {', '.join(updates)} WHERE id_usuario = %s;",
+                        tuple(params),
+                    )
+                if "idiomas" in campos_enviados and data.idiomas is not None:
+                    cur.execute("DELETE FROM guia_idioma WHERE id_usuario = %s;", (id_usuario,))
+                    for idioma in data.idiomas:
+                        limpio = (idioma or "").strip()
+                        if limpio:
+                            cur.execute(
+                                """
+                                INSERT INTO guia_idioma (id_usuario, idioma)
+                                VALUES (%s, %s)
+                                ON CONFLICT (id_usuario, idioma) DO NOTHING;
+                                """,
+                                (id_usuario, limpio),
+                            )
+                if "especialidades" in campos_enviados and data.especialidades is not None:
+                    cur.execute(
+                        "DELETE FROM guia_especialidad WHERE id_usuario = %s;",
+                        (id_usuario,),
+                    )
+                    for esp in data.especialidades:
+                        limpio = (esp or "").strip()
+                        if limpio:
+                            cur.execute(
+                                """
+                                INSERT INTO guia_especialidad (id_usuario, especialidad)
+                                VALUES (%s, %s)
+                                ON CONFLICT (id_usuario, especialidad) DO NOTHING;
+                                """,
+                                (id_usuario, limpio),
+                            )
+
+            elif rol == "comercio":
+                updates = []
+                params = []
+                mapa_comercio = {
+                    "razon_social": lambda v: v.strip(),
+                    "aforo": lambda v: v,
+                    "categoria_comercial": lambda v: v.strip(),
+                    "permiso_sanitario": lambda v: v.strip(),
+                    "cuenta_bancaria": lambda v: v.strip(),
+                    "hora_apertura": lambda v: v,
+                    "hora_cierre": lambda v: v,
+                }
+                for campo, transform in mapa_comercio.items():
+                    if campo in campos_enviados and getattr(data, campo) is not None:
+                        updates.append(f"{campo} = %s")
+                        params.append(transform(getattr(data, campo)))
+                if updates:
+                    params.append(id_usuario)
+                    cur.execute(
+                        f"UPDATE comercio SET {', '.join(updates)} WHERE id_usuario = %s;",
+                        tuple(params),
+                    )
+
+            elif rol == "institucion":
+                updates = []
+                params = []
+                mapa_institucion = {
+                    "denominacion_oficial": lambda v: v.strip(),
+                    "nivel_territorial": lambda v: v,
+                    "funcionario_enlace": lambda v: v.strip(),
+                    "decreto_adscripcion": lambda v: v.strip(),
+                }
+                for campo, transform in mapa_institucion.items():
+                    if campo in campos_enviados and getattr(data, campo) is not None:
+                        updates.append(f"{campo} = %s")
+                        params.append(transform(getattr(data, campo)))
+                if updates:
+                    params.append(id_usuario)
+                    cur.execute(
+                        f"UPDATE institucion SET {', '.join(updates)} WHERE id_usuario = %s;",
+                        tuple(params),
+                    )
+            else:
+                raise HTTPException(status_code=404, detail="Rol de usuario no reconocido.")
+
+        conn.commit()
+    except psycopg2.Error as exc:
+        conn.rollback()
+        raise _traducir_error_pg(exc)
+
+    return obtener_perfil_completo(conn, id_usuario=id_usuario, rol=rol)
+
+
+SORT_GUIAS_WHITELIST = {
+    "nombre": "g.nombre",
+    "apellido": "g.apellido",
+    "tarifa_horaria": "g.tarifa_horaria",
+    "anios_trayectoria": "g.anios_trayectoria",
+    "zona_asignada": "g.zona_asignada",
+}
+
+
+def listar_guias_directorio(
+    conn,
+    search: Optional[str] = None,
+    municipio: Optional[str] = None,
+    zona: Optional[str] = None,
+    idioma: Optional[str] = None,
+    especialidad: Optional[str] = None,
+    horas: Optional[Decimal] = None,
+    page: int = 1,
+    page_size: int = 10,
+    sort_by: str = "nombre",
+    sort_dir: str = "asc",
+) -> Dict[str, Any]:
+    if horas is not None and horas <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El parametro horas debe ser mayor que cero.",
+        )
+
+    order_col = SORT_GUIAS_WHITELIST.get(sort_by)
+    if not order_col:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Campo de ordenamiento invalido. Permitidos: {', '.join(SORT_GUIAS_WHITELIST.keys())}.",
+        )
+
+    direction = sort_dir.lower()
+    if direction not in ("asc", "desc"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="sort_dir debe ser 'asc' o 'desc'.",
+        )
+    order_dir = "ASC" if direction == "asc" else "DESC"
+
+    condiciones: List[str] = []
+    params_where: List[Any] = []
+
+    if search and search.strip():
+        patron = f"%{search.strip()}%"
+        condiciones.append(
+            "(g.nombre ILIKE %s OR g.apellido ILIKE %s OR (g.nombre || ' ' || g.apellido) ILIKE %s "
+            "OR g.acreditacion_oficial ILIKE %s OR g.zona_asignada ILIKE %s)"
+        )
+        params_where.extend([patron, patron, patron, patron, patron])
+
+    if municipio and municipio.strip():
+        patron_mun = f"%{municipio.strip()}%"
+        condiciones.append(
+            "(EXISTS (SELECT 1 FROM guia_acompana_ruta gar "
+            "WHERE gar.id_usuario_guia = g.id_usuario AND gar.nombre_municipio_origen ILIKE %s) "
+            "OR g.zona_asignada ILIKE %s)"
+        )
+        params_where.extend([patron_mun, patron_mun])
+
+    if zona and zona.strip():
+        condiciones.append("g.zona_asignada ILIKE %s")
+        params_where.append(f"%{zona.strip()}%")
+
+    if idioma and idioma.strip():
+        condiciones.append(
+            "EXISTS (SELECT 1 FROM guia_idioma gi WHERE gi.id_usuario = g.id_usuario AND gi.idioma ILIKE %s)"
+        )
+        params_where.append(f"%{idioma.strip()}%")
+
+    if especialidad and especialidad.strip():
+        condiciones.append(
+            "EXISTS (SELECT 1 FROM guia_especialidad ge WHERE ge.id_usuario = g.id_usuario AND ge.especialidad ILIKE %s)"
+        )
+        params_where.append(f"%{especialidad.strip()}%")
+
+    where_sql = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
+    offset = (page - 1) * page_size
+
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT COUNT(*) AS total FROM guia g {where_sql};",
+                tuple(params_where),
+            )
+            total = int(cur.fetchone()["total"])
+
+            if horas is not None:
+                costo_expr = "fn_calcular_costo_guia(g.id_usuario, %s) AS costo_estimado"
+                params_select: List[Any] = [horas] + params_where + [page_size, offset]
+            else:
+                costo_expr = "NULL::NUMERIC AS costo_estimado"
+                params_select = params_where + [page_size, offset]
+
+            cur.execute(
+                f"""
+                SELECT
+                    g.id_usuario,
+                    g.nombre,
+                    g.apellido,
+                    g.rtn,
+                    g.licencia,
+                    g.acreditacion_oficial,
+                    g.anios_trayectoria,
+                    g.tarifa_horaria,
+                    g.zona_asignada,
+                    COALESCE(
+                        ARRAY(
+                            SELECT gi.idioma
+                            FROM guia_idioma gi
+                            WHERE gi.id_usuario = g.id_usuario
+                            ORDER BY gi.idioma
+                        ),
+                        ARRAY[]::VARCHAR[]
+                    ) AS idiomas,
+                    COALESCE(
+                        ARRAY(
+                            SELECT ge.especialidad
+                            FROM guia_especialidad ge
+                            WHERE ge.id_usuario = g.id_usuario
+                            ORDER BY ge.especialidad
+                        ),
+                        ARRAY[]::VARCHAR[]
+                    ) AS especialidades,
+                    COALESCE(
+                        ARRAY(
+                            SELECT DISTINCT gar.nombre_municipio_origen
+                            FROM guia_acompana_ruta gar
+                            WHERE gar.id_usuario_guia = g.id_usuario
+                            ORDER BY gar.nombre_municipio_origen
+                        ),
+                        ARRAY[]::VARCHAR[]
+                    ) AS municipios_rutas,
+                    {costo_expr}
+                FROM guia g
+                {where_sql}
+                ORDER BY {order_col} {order_dir}, g.id_usuario ASC
+                LIMIT %s OFFSET %s;
+                """,
+                tuple(params_select),
+            )
+            filas = cur.fetchall()
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    items = []
+    for f in filas:
+        item = _serializar_fila(dict(f))
+        items.append(item)
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
     }

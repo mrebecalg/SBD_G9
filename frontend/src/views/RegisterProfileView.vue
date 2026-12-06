@@ -6,6 +6,7 @@ import {
   registerGuia,
   registerInstitucion,
   registerVisitante,
+  updateMe,
 } from '../services/api.js'
 
 const props = defineProps({
@@ -14,7 +15,7 @@ const props = defineProps({
   usuario_autenticado: { type: Object, default: null },
 })
 
-const emit = defineEmits(['navegar', 'cerrar_sesion'])
+const emit = defineEmits(['navegar', 'cerrar_sesion', 'perfil_actualizado'])
 
 const esta_autenticado = computed(() => Boolean(props.usuario_autenticado))
 const perfil = computed(() => props.usuario_autenticado?.perfil || {})
@@ -34,6 +35,155 @@ const saludo_usuario = computed(() => {
   return `Hola, ${nombreMostrar || fallback}`
 })
 
+// Estado de edicion de perfil (modo autenticado)
+const editando = ref(false)
+const guardando_perfil = ref(false)
+const mostrar_nueva_contrasena = ref(false)
+const mensaje_perfil_ok = ref('')
+const mensaje_perfil_err = ref('')
+
+const form_edit = reactive({
+  nueva_contrasena: '',
+  // visitante / guia
+  nombre: '',
+  segundo_nombre: '',
+  apellido: '',
+  segundo_apellido: '',
+  pais_origen: '',
+  idioma_origen: '',
+  telefono_emergencia: '',
+  grupo_sanguineo: 'O+',
+  accesibilidades_texto: '',
+  // guia
+  acreditacion_oficial: '',
+  anios_trayectoria: 0,
+  tarifa_horaria: 0,
+  zona_asignada: '',
+  idiomas_texto: '',
+  especialidades_texto: '',
+  // comercio
+  razon_social: '',
+  aforo: 1,
+  categoria_comercial: '',
+  permiso_sanitario: '',
+  cuenta_bancaria: '',
+  hora_apertura: '08:00',
+  hora_cierre: '18:00',
+  // institucion
+  denominacion_oficial: '',
+  nivel_territorial: 'nacional',
+  funcionario_enlace: '',
+  decreto_adscripcion: '',
+})
+
+function iniciarEdicion() {
+  mensaje_perfil_ok.value = ''
+  mensaje_perfil_err.value = ''
+  mostrar_nueva_contrasena.value = false
+  form_edit.nueva_contrasena = ''
+
+  const p = perfil.value
+  if (rol_usuario.value === 'visitante') {
+    form_edit.nombre = p.nombre || ''
+    form_edit.segundo_nombre = p.segundo_nombre || ''
+    form_edit.apellido = p.apellido || ''
+    form_edit.segundo_apellido = p.segundo_apellido || ''
+    form_edit.pais_origen = p.pais_origen || ''
+    form_edit.idioma_origen = p.idioma_origen || ''
+    form_edit.telefono_emergencia = p.telefono_emergencia || ''
+    form_edit.grupo_sanguineo = p.grupo_sanguineo || 'O+'
+    form_edit.accesibilidades_texto = Array.isArray(p.accesibilidades) ? p.accesibilidades.join(', ') : ''
+  } else if (rol_usuario.value === 'guia') {
+    form_edit.nombre = p.nombre || ''
+    form_edit.apellido = p.apellido || ''
+    form_edit.acreditacion_oficial = p.acreditacion_oficial || ''
+    form_edit.anios_trayectoria = Number(p.anios_trayectoria ?? 0)
+    form_edit.tarifa_horaria = Number(p.tarifa_horaria ?? 0)
+    form_edit.zona_asignada = p.zona_asignada || ''
+    form_edit.idiomas_texto = Array.isArray(p.idiomas) ? p.idiomas.join(', ') : ''
+    form_edit.especialidades_texto = Array.isArray(p.especialidades) ? p.especialidades.join(', ') : ''
+  } else if (rol_usuario.value === 'comercio') {
+    form_edit.razon_social = p.razon_social || ''
+    form_edit.aforo = Number(p.aforo ?? 1)
+    form_edit.categoria_comercial = p.categoria_comercial || ''
+    form_edit.permiso_sanitario = p.permiso_sanitario || ''
+    form_edit.cuenta_bancaria = p.cuenta_bancaria || ''
+    form_edit.hora_apertura = (p.hora_apertura || '08:00').slice(0, 5)
+    form_edit.hora_cierre = (p.hora_cierre || '18:00').slice(0, 5)
+  } else if (rol_usuario.value === 'institucion') {
+    form_edit.denominacion_oficial = p.denominacion_oficial || ''
+    form_edit.nivel_territorial = p.nivel_territorial || 'nacional'
+    form_edit.funcionario_enlace = p.funcionario_enlace || ''
+    form_edit.decreto_adscripcion = p.decreto_adscripcion || ''
+  }
+
+  editando.value = true
+}
+
+function cancelarEdicion() {
+  editando.value = false
+  mensaje_perfil_err.value = ''
+  form_edit.nueva_contrasena = ''
+}
+
+async function guardarEdicionPerfil() {
+  mensaje_perfil_ok.value = ''
+  mensaje_perfil_err.value = ''
+  guardando_perfil.value = true
+
+  try {
+    const payload = {}
+    if (form_edit.nueva_contrasena.trim() !== '') {
+      payload.nueva_contrasena = form_edit.nueva_contrasena
+    }
+
+    if (rol_usuario.value === 'visitante') {
+      payload.nombre = form_edit.nombre.trim()
+      payload.segundo_nombre = form_edit.segundo_nombre.trim() || null
+      payload.apellido = form_edit.apellido.trim()
+      payload.segundo_apellido = form_edit.segundo_apellido.trim() || null
+      payload.pais_origen = form_edit.pais_origen.trim()
+      payload.idioma_origen = form_edit.idioma_origen.trim()
+      payload.telefono_emergencia = form_edit.telefono_emergencia.trim()
+      payload.grupo_sanguineo = form_edit.grupo_sanguineo
+      payload.accesibilidades = parsearLista(form_edit.accesibilidades_texto)
+    } else if (rol_usuario.value === 'guia') {
+      payload.nombre = form_edit.nombre.trim()
+      payload.apellido = form_edit.apellido.trim()
+      payload.acreditacion_oficial = form_edit.acreditacion_oficial.trim()
+      payload.anios_trayectoria = Number(form_edit.anios_trayectoria)
+      payload.tarifa_horaria = Number(form_edit.tarifa_horaria)
+      payload.zona_asignada = form_edit.zona_asignada.trim()
+      payload.idiomas = parsearLista(form_edit.idiomas_texto)
+      payload.especialidades = parsearLista(form_edit.especialidades_texto)
+    } else if (rol_usuario.value === 'comercio') {
+      payload.razon_social = form_edit.razon_social.trim()
+      payload.aforo = Number(form_edit.aforo)
+      payload.categoria_comercial = form_edit.categoria_comercial.trim()
+      payload.permiso_sanitario = form_edit.permiso_sanitario.trim()
+      payload.cuenta_bancaria = form_edit.cuenta_bancaria.trim()
+      payload.hora_apertura = form_edit.hora_apertura
+      payload.hora_cierre = form_edit.hora_cierre
+    } else if (rol_usuario.value === 'institucion') {
+      payload.denominacion_oficial = form_edit.denominacion_oficial.trim()
+      payload.nivel_territorial = form_edit.nivel_territorial
+      payload.funcionario_enlace = form_edit.funcionario_enlace.trim()
+      payload.decreto_adscripcion = form_edit.decreto_adscripcion.trim()
+    }
+
+    const actualizado = await updateMe(payload)
+    emit('perfil_actualizado', actualizado)
+    editando.value = false
+    form_edit.nueva_contrasena = ''
+    mensaje_perfil_ok.value = 'Perfil actualizado correctamente.'
+  } catch (err) {
+    mensaje_perfil_err.value = err.message || 'No se pudieron guardar los cambios.'
+  } finally {
+    guardando_perfil.value = false
+  }
+}
+
+// Estado de registro (modo no autenticado)
 const rol_seleccionado = ref('visitante')
 const mostrar_contrasena = ref(false)
 const enviando = ref(false)
@@ -194,170 +344,459 @@ async function registrarCuenta() {
     @navegar="(destino) => emit('navegar', destino)"
     @cerrar_sesion="emit('cerrar_sesion')"
   >
-    <!-- MODO AUTENTICADO: PERFIL REAL DE GET /api/auth/me -->
+    <!-- MODO AUTENTICADO: VER Y EDITAR PERFIL REAL -->
     <div v-if="esta_autenticado" class="c" style="padding: 28px;">
-      <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 20px;">
+      <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
         <div>
           <div class="eb">CUENTA VERIFICADA</div>
           <h3 style="margin: 4px 0 0; font-size: 22px;">{{ usuario_autenticado.id_usuario }}</h3>
         </div>
-        <span class="pill" :class="estilos_roles[rol_usuario]?.pill || 'blue'">
-          {{ rol_actual }}
-        </span>
+        <div class="row" style="gap: 10px; align-items: center;">
+          <span class="pill" :class="estilos_roles[rol_usuario]?.pill || 'blue'">
+            {{ rol_actual }}
+          </span>
+          <button v-if="!editando" type="button" class="act" @click="iniciarEdicion">
+            Editar perfil
+          </button>
+        </div>
       </div>
 
-      <!-- Perfil Visitante -->
-      <div v-if="rol_usuario === 'visitante'" class="f">
-        <div>
-          <label>Documento de identidad</label>
-          <input type="text" :value="perfil.documento_identidad" readonly />
-        </div>
-        <div>
-          <label>Nombre completo</label>
-          <input
-            type="text"
-            :value="[perfil.nombre, perfil.segundo_nombre, perfil.apellido, perfil.segundo_apellido].filter(Boolean).join(' ')"
-            readonly
-          />
-        </div>
-        <div>
-          <label>País de origen</label>
-          <input type="text" :value="perfil.pais_origen" readonly />
-        </div>
-        <div>
-          <label>Idioma de origen</label>
-          <input type="text" :value="perfil.idioma_origen" readonly />
-        </div>
-        <div>
-          <label>Teléfono de emergencia</label>
-          <input type="text" :value="perfil.telefono_emergencia" readonly />
-        </div>
-        <div>
-          <label>Grupo sanguíneo</label>
-          <input type="text" :value="perfil.grupo_sanguineo" readonly />
-        </div>
-        <div class="s2">
-          <label>Accesibilidades registradas</label>
-          <div v-if="perfil.accesibilidades && perfil.accesibilidades.length" class="chips_lista">
-            <span v-for="acc in perfil.accesibilidades" :key="acc" class="chip_item">
-              {{ acc }}
-            </span>
+      <div v-if="mensaje_perfil_ok" class="ban" style="margin-bottom: 16px;">
+        {{ mensaje_perfil_ok }}
+      </div>
+      <div v-if="mensaje_perfil_err" class="alerta_error">
+        {{ mensaje_perfil_err }}
+      </div>
+
+      <!-- MODO SOLO LECTURA -->
+      <template v-if="!editando">
+        <!-- Perfil Visitante -->
+        <div v-if="rol_usuario === 'visitante'" class="f">
+          <div>
+            <label>Documento de identidad</label>
+            <input type="text" :value="perfil.documento_identidad" readonly />
           </div>
-          <p v-else class="texto_vacio">Sin necesidades de accesibilidad registradas.</p>
-        </div>
-      </div>
-
-      <!-- Perfil Guía -->
-      <div v-else-if="rol_usuario === 'guia'" class="f">
-        <div>
-          <label>Nombre</label>
-          <input type="text" :value="perfil.nombre" readonly />
-        </div>
-        <div>
-          <label>Apellido</label>
-          <input type="text" :value="perfil.apellido" readonly />
-        </div>
-        <div>
-          <label>RTN</label>
-          <input type="text" :value="perfil.rtn" readonly />
-        </div>
-        <div>
-          <label>Licencia</label>
-          <input type="text" :value="perfil.licencia" readonly />
-        </div>
-        <div>
-          <label>Acreditación oficial</label>
-          <input type="text" :value="perfil.acreditacion_oficial" readonly />
-        </div>
-        <div>
-          <label>Zona asignada</label>
-          <input type="text" :value="perfil.zona_asignada" readonly />
-        </div>
-        <div>
-          <label>Años de trayectoria</label>
-          <input type="text" :value="perfil.anios_trayectoria" readonly />
-        </div>
-        <div>
-          <label>Tarifa horaria</label>
-          <input type="text" :value="`$ ${Number(perfil.tarifa_horaria || 0).toFixed(2)}`" readonly />
-        </div>
-        <div>
-          <label>Idiomas dominados</label>
-          <div class="chips_lista">
-            <span v-for="idi in perfil.idiomas || []" :key="idi" class="chip_item">
-              {{ idi }}
-            </span>
+          <div>
+            <label>Nombre completo</label>
+            <input
+              type="text"
+              :value="[perfil.nombre, perfil.segundo_nombre, perfil.apellido, perfil.segundo_apellido].filter(Boolean).join(' ')"
+              readonly
+            />
+          </div>
+          <div>
+            <label>País de origen</label>
+            <input type="text" :value="perfil.pais_origen" readonly />
+          </div>
+          <div>
+            <label>Idioma de origen</label>
+            <input type="text" :value="perfil.idioma_origen" readonly />
+          </div>
+          <div>
+            <label>Teléfono de emergencia</label>
+            <input type="text" :value="perfil.telefono_emergencia" readonly />
+          </div>
+          <div>
+            <label>Grupo sanguíneo</label>
+            <input type="text" :value="perfil.grupo_sanguineo" readonly />
+          </div>
+          <div class="s2">
+            <label>Accesibilidades registradas</label>
+            <div v-if="perfil.accesibilidades && perfil.accesibilidades.length" class="chips_lista">
+              <span v-for="acc in perfil.accesibilidades" :key="acc" class="chip_item">
+                {{ acc }}
+              </span>
+            </div>
+            <p v-else class="texto_vacio">Sin necesidades de accesibilidad registradas.</p>
           </div>
         </div>
-        <div>
-          <label>Especialidades temáticas</label>
-          <div class="chips_lista">
-            <span v-for="esp in perfil.especialidades || []" :key="esp" class="chip_item">
-              {{ esp }}
-            </span>
+
+        <!-- Perfil Guía -->
+        <div v-else-if="rol_usuario === 'guia'" class="f">
+          <div>
+            <label>Nombre</label>
+            <input type="text" :value="perfil.nombre" readonly />
+          </div>
+          <div>
+            <label>Apellido</label>
+            <input type="text" :value="perfil.apellido" readonly />
+          </div>
+          <div>
+            <label>RTN</label>
+            <input type="text" :value="perfil.rtn" readonly />
+          </div>
+          <div>
+            <label>Licencia</label>
+            <input type="text" :value="perfil.licencia" readonly />
+          </div>
+          <div>
+            <label>Acreditación oficial</label>
+            <input type="text" :value="perfil.acreditacion_oficial" readonly />
+          </div>
+          <div>
+            <label>Zona asignada</label>
+            <input type="text" :value="perfil.zona_asignada" readonly />
+          </div>
+          <div>
+            <label>Años de trayectoria</label>
+            <input type="text" :value="perfil.anios_trayectoria" readonly />
+          </div>
+          <div>
+            <label>Tarifa horaria</label>
+            <input type="text" :value="`$ ${Number(perfil.tarifa_horaria || 0).toFixed(2)}`" readonly />
+          </div>
+          <div>
+            <label>Idiomas dominados</label>
+            <div class="chips_lista">
+              <span v-for="idi in perfil.idiomas || []" :key="idi" class="chip_item">
+                {{ idi }}
+              </span>
+            </div>
+          </div>
+          <div>
+            <label>Especialidades temáticas</label>
+            <div class="chips_lista">
+              <span v-for="esp in perfil.especialidades || []" :key="esp" class="chip_item">
+                {{ esp }}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Perfil Comercio -->
-      <div v-else-if="rol_usuario === 'comercio'" class="f">
-        <div>
-          <label>RIF</label>
-          <input type="text" :value="perfil.rif" readonly />
+        <!-- Perfil Comercio -->
+        <div v-else-if="rol_usuario === 'comercio'" class="f">
+          <div>
+            <label>RIF</label>
+            <input type="text" :value="perfil.rif" readonly />
+          </div>
+          <div>
+            <label>Razón social</label>
+            <input type="text" :value="perfil.razon_social" readonly />
+          </div>
+          <div>
+            <label>Categoría comercial</label>
+            <input type="text" :value="perfil.categoria_comercial" readonly />
+          </div>
+          <div>
+            <label>Aforo máximo</label>
+            <input type="text" :value="`${perfil.aforo} personas`" readonly />
+          </div>
+          <div>
+            <label>Permiso sanitario</label>
+            <input type="text" :value="perfil.permiso_sanitario" readonly />
+          </div>
+          <div>
+            <label>Cuenta bancaria</label>
+            <input type="text" :value="perfil.cuenta_bancaria" readonly />
+          </div>
+          <div>
+            <label>Hora de apertura</label>
+            <input type="text" :value="perfil.hora_apertura" readonly />
+          </div>
+          <div>
+            <label>Hora de cierre</label>
+            <input type="text" :value="perfil.hora_cierre" readonly />
+          </div>
         </div>
-        <div>
-          <label>Razón social</label>
-          <input type="text" :value="perfil.razon_social" readonly />
-        </div>
-        <div>
-          <label>Categoría comercial</label>
-          <input type="text" :value="perfil.categoria_comercial" readonly />
-        </div>
-        <div>
-          <label>Aforo máximo</label>
-          <input type="text" :value="`${perfil.aforo} personas`" readonly />
-        </div>
-        <div>
-          <label>Permiso sanitario</label>
-          <input type="text" :value="perfil.permiso_sanitario" readonly />
-        </div>
-        <div>
-          <label>Cuenta bancaria</label>
-          <input type="text" :value="perfil.cuenta_bancaria" readonly />
-        </div>
-        <div>
-          <label>Hora de apertura</label>
-          <input type="text" :value="perfil.hora_apertura" readonly />
-        </div>
-        <div>
-          <label>Hora de cierre</label>
-          <input type="text" :value="perfil.hora_cierre" readonly />
-        </div>
-      </div>
 
-      <!-- Perfil Institución -->
-      <div v-else-if="rol_usuario === 'institucion'" class="f">
-        <div>
-          <label>RIF institucional</label>
-          <input type="text" :value="perfil.rif" readonly />
+        <!-- Perfil Institución -->
+        <div v-else-if="rol_usuario === 'institucion'" class="f">
+          <div>
+            <label>RIF institucional</label>
+            <input type="text" :value="perfil.rif" readonly />
+          </div>
+          <div>
+            <label>Nivel territorial</label>
+            <input type="text" :value="perfil.nivel_territorial" readonly />
+          </div>
+          <div class="s2">
+            <label>Denominación oficial</label>
+            <input type="text" :value="perfil.denominacion_oficial" readonly />
+          </div>
+          <div>
+            <label>Funcionario de enlace</label>
+            <input type="text" :value="perfil.funcionario_enlace" readonly />
+          </div>
+          <div>
+            <label>Decreto de adscripción</label>
+            <input type="text" :value="perfil.decreto_adscripcion" readonly />
+          </div>
         </div>
-        <div>
-          <label>Nivel territorial</label>
-          <input type="text" :value="perfil.nivel_territorial" readonly />
+      </template>
+
+      <!-- MODO EDICIÓN -->
+      <form v-else @submit.prevent="guardarEdicionPerfil">
+        <!-- Editar Visitante -->
+        <div v-if="rol_usuario === 'visitante'" class="f">
+          <div>
+            <label>Documento de identidad (no editable)</label>
+            <input type="text" :value="perfil.documento_identidad" readonly style="background: #f7f7f7;" />
+          </div>
+          <div>
+            <label>Nueva contraseña (opcional)</label>
+            <div class="campo-password">
+              <input
+                v-model="form_edit.nueva_contrasena"
+                :type="mostrar_nueva_contrasena ? 'text' : 'password'"
+                minlength="6"
+                placeholder="Déjalo vacío para mantener tu clave actual"
+              />
+              <button
+                type="button"
+                class="btn-ojo"
+                :aria-label="mostrar_nueva_contrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrar_nueva_contrasena = !mostrar_nueva_contrasena"
+              >
+                <svg v-if="mostrar_nueva_contrasena" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 2.02-3.85 3.69-5.17" />
+                  <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.05 11.05 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div>
+            <label>Primer nombre *</label>
+            <input v-model="form_edit.nombre" type="text" required />
+          </div>
+          <div>
+            <label>Segundo nombre</label>
+            <input v-model="form_edit.segundo_nombre" type="text" />
+          </div>
+          <div>
+            <label>Primer apellido *</label>
+            <input v-model="form_edit.apellido" type="text" required />
+          </div>
+          <div>
+            <label>Segundo apellido</label>
+            <input v-model="form_edit.segundo_apellido" type="text" />
+          </div>
+          <div>
+            <label>País de origen *</label>
+            <input v-model="form_edit.pais_origen" type="text" required />
+          </div>
+          <div>
+            <label>Idioma de origen *</label>
+            <input v-model="form_edit.idioma_origen" type="text" required />
+          </div>
+          <div>
+            <label>Teléfono de emergencia *</label>
+            <input v-model="form_edit.telefono_emergencia" type="text" required />
+          </div>
+          <div>
+            <label>Grupo sanguíneo *</label>
+            <select v-model="form_edit.grupo_sanguineo" required>
+              <option v-for="gs in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']" :key="gs" :value="gs">{{ gs }}</option>
+            </select>
+          </div>
+          <div class="s2">
+            <label>Accesibilidades (separadas por coma)</label>
+            <input v-model="form_edit.accesibilidades_texto" type="text" placeholder="Ej. Silla de ruedas, Audioguía / Baja visión" />
+          </div>
         </div>
-        <div class="s2">
-          <label>Denominación oficial</label>
-          <input type="text" :value="perfil.denominacion_oficial" readonly />
+
+        <!-- Editar Guía -->
+        <div v-else-if="rol_usuario === 'guia'" class="f">
+          <div>
+            <label>RTN / Licencia (no editables)</label>
+            <input type="text" :value="`${perfil.rtn} · ${perfil.licencia}`" readonly style="background: #f7f7f7;" />
+          </div>
+          <div>
+            <label>Nueva contraseña (opcional)</label>
+            <div class="campo-password">
+              <input
+                v-model="form_edit.nueva_contrasena"
+                :type="mostrar_nueva_contrasena ? 'text' : 'password'"
+                minlength="6"
+                placeholder="Déjalo vacío para mantener tu clave actual"
+              />
+              <button
+                type="button"
+                class="btn-ojo"
+                :aria-label="mostrar_nueva_contrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrar_nueva_contrasena = !mostrar_nueva_contrasena"
+              >
+                <svg v-if="mostrar_nueva_contrasena" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 2.02-3.85 3.69-5.17" />
+                  <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.05 11.05 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div>
+            <label>Nombre *</label>
+            <input v-model="form_edit.nombre" type="text" required />
+          </div>
+          <div>
+            <label>Apellido *</label>
+            <input v-model="form_edit.apellido" type="text" required />
+          </div>
+          <div>
+            <label>Acreditación oficial *</label>
+            <input v-model="form_edit.acreditacion_oficial" type="text" required />
+          </div>
+          <div>
+            <label>Zona asignada *</label>
+            <input v-model="form_edit.zona_asignada" type="text" required />
+          </div>
+          <div>
+            <label>Años de trayectoria *</label>
+            <input v-model="form_edit.anios_trayectoria" type="number" min="0" required />
+          </div>
+          <div>
+            <label>Tarifa horaria ($) *</label>
+            <input v-model="form_edit.tarifa_horaria" type="number" min="0" step="0.01" required />
+          </div>
+          <div>
+            <label>Idiomas * (separados por coma)</label>
+            <input v-model="form_edit.idiomas_texto" type="text" required />
+          </div>
+          <div>
+            <label>Especialidades * (separadas por coma)</label>
+            <input v-model="form_edit.especialidades_texto" type="text" required />
+          </div>
         </div>
-        <div>
-          <label>Funcionario de enlace</label>
-          <input type="text" :value="perfil.funcionario_enlace" readonly />
+
+        <!-- Editar Comercio -->
+        <div v-else-if="rol_usuario === 'comercio'" class="f">
+          <div>
+            <label>RIF (no editable)</label>
+            <input type="text" :value="perfil.rif" readonly style="background: #f7f7f7;" />
+          </div>
+          <div>
+            <label>Nueva contraseña (opcional)</label>
+            <div class="campo-password">
+              <input
+                v-model="form_edit.nueva_contrasena"
+                :type="mostrar_nueva_contrasena ? 'text' : 'password'"
+                minlength="6"
+                placeholder="Déjalo vacío para mantener tu clave actual"
+              />
+              <button
+                type="button"
+                class="btn-ojo"
+                :aria-label="mostrar_nueva_contrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrar_nueva_contrasena = !mostrar_nueva_contrasena"
+              >
+                <svg v-if="mostrar_nueva_contrasena" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 2.02-3.85 3.69-5.17" />
+                  <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.05 11.05 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="s2">
+            <label>Razón social *</label>
+            <input v-model="form_edit.razon_social" type="text" required />
+          </div>
+          <div>
+            <label>Categoría comercial *</label>
+            <input v-model="form_edit.categoria_comercial" type="text" required />
+          </div>
+          <div>
+            <label>Aforo máximo *</label>
+            <input v-model="form_edit.aforo" type="number" min="1" required />
+          </div>
+          <div>
+            <label>Permiso sanitario *</label>
+            <input v-model="form_edit.permiso_sanitario" type="text" required />
+          </div>
+          <div>
+            <label>Cuenta bancaria *</label>
+            <input v-model="form_edit.cuenta_bancaria" type="text" required />
+          </div>
+          <div>
+            <label>Hora de apertura *</label>
+            <input v-model="form_edit.hora_apertura" type="time" required />
+          </div>
+          <div>
+            <label>Hora de cierre *</label>
+            <input v-model="form_edit.hora_cierre" type="time" required />
+          </div>
         </div>
-        <div>
-          <label>Decreto de adscripción</label>
-          <input type="text" :value="perfil.decreto_adscripcion" readonly />
+
+        <!-- Editar Institución -->
+        <div v-else-if="rol_usuario === 'institucion'" class="f">
+          <div>
+            <label>RIF institucional (no editable)</label>
+            <input type="text" :value="perfil.rif" readonly style="background: #f7f7f7;" />
+          </div>
+          <div>
+            <label>Nueva contraseña (opcional)</label>
+            <div class="campo-password">
+              <input
+                v-model="form_edit.nueva_contrasena"
+                :type="mostrar_nueva_contrasena ? 'text' : 'password'"
+                minlength="6"
+                placeholder="Déjalo vacío para mantener tu clave actual"
+              />
+              <button
+                type="button"
+                class="btn-ojo"
+                :aria-label="mostrar_nueva_contrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrar_nueva_contrasena = !mostrar_nueva_contrasena"
+              >
+                <svg v-if="mostrar_nueva_contrasena" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 2.02-3.85 3.69-5.17" />
+                  <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.05 11.05 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="s2">
+            <label>Denominación oficial *</label>
+            <input v-model="form_edit.denominacion_oficial" type="text" required />
+          </div>
+          <div>
+            <label>Nivel territorial *</label>
+            <select v-model="form_edit.nivel_territorial" required>
+              <option value="nacional">Nacional</option>
+              <option value="estadal">Estadal</option>
+              <option value="municipal">Municipal</option>
+            </select>
+          </div>
+          <div>
+            <label>Funcionario de enlace *</label>
+            <input v-model="form_edit.funcionario_enlace" type="text" required />
+          </div>
+          <div class="s2">
+            <label>Decreto de adscripción *</label>
+            <input v-model="form_edit.decreto_adscripcion" type="text" required />
+          </div>
         </div>
-      </div>
+
+        <div class="row end" style="margin-top: 20px; gap: 12px;">
+          <button type="button" class="act" :disabled="guardando_perfil" @click="cancelarEdicion">
+            Cancelar
+          </button>
+          <button type="submit" class="btn r" :disabled="guardando_perfil">
+            {{ guardando_perfil ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </form>
     </div>
 
     <!-- MODO NO AUTENTICADO: REGISTRO REAL DE 4 ACTORES -->

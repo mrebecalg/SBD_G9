@@ -99,6 +99,28 @@ export async function getMe() {
   return apiFetch('/auth/me', { method: 'GET', auth: true })
 }
 
+export async function updateMe(payload) {
+  return apiFetch('/auth/me', {
+    method: 'PUT',
+    body: payload,
+    auth: true,
+  })
+}
+
+export async function getGuias(params = {}) {
+  const query = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== null && v !== undefined && String(v).trim() !== '') {
+      query.append(k, String(v).trim())
+    }
+  }
+  const qs = query.toString()
+  return apiFetch(`/usuarios/guias${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    auth: true,
+  })
+}
+
 export async function registerVisitante(payload) {
   return apiFetch('/auth/register/visitante', {
     method: 'POST',

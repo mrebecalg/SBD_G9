@@ -2,7 +2,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import get_db
-from app.modules.usuarios.router import router as usuarios_router
+from app.modules.usuarios.router import router as auth_router, usuarios_router
 
 app = FastAPI(title="Rutas Venezuela API - SBD_G9")
 
@@ -14,6 +14,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(usuarios_router)
 
 
