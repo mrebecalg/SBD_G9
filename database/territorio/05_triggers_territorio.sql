@@ -12,6 +12,10 @@
 --   RER-07 hito cerrado sin eventos vigentes ..... triggers (este script)
 --   RER-08 hito frente a incidencias críticas .... triggers (este script)
 --   RER-31 todo hito tiene al menos una categoría  triggers (este script)
+--
+-- PENDIENTE (RE-06 del modelo conceptual): todo hito de una experiencia
+-- promocional debe estar en la ruta de esa experiencia
+-- (experiencia_engloba_hito vs. ruta_incluye). Falta su trigger.
 
 
 

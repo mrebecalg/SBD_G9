@@ -4,13 +4,13 @@ Autor: Andrés De La Rosa. CRUD completo de cada tabla del módulo.
 Sin triggers ni funciones en la base: las reglas de varias filas
 (RER-03, RER-05, RER-07, RER-31) se validan en reglas.py dentro de la
 misma transacción; las de una fila (CHECK, UNIQUE, FK) las hace la base."""
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from math import cos, radians, sqrt
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from psycopg import Error
+from psycopg import Error, errors
 from pydantic import BaseModel, Field
 
 from . import reglas
@@ -358,3 +358,28 @@ def anclajes_cercanos(lat: Decimal, lon: Decimal, elev: Decimal | None = None,
                 "inclinacion": a["inclinacion"], "rotacion": a["rotacion"], "escala": a["escala"],
             })
     return sorted(resultado, key=lambda x: x["distancia_m"])
+
+
+# ------------------------------------------------- valor agregado: abiertos ahora
+@router.get("/abiertos-ahora")
+def abiertos_ahora(estado: str | None = None, municipio: str | None = None,
+                   parroquia: str | None = None, momento: datetime | None = None,
+                   conn=Depends(get_conn)):
+    """Funcionalidad de valor agregado: hitos 'disponible' que están abiertos
+    en este momento (o son de libre acceso) y eventos culturales del día, en
+    la zona elegida. La lógica está en la base (database/territorio/07_valor_agregado_territorio.sql):
+    fn_hitos_abiertos_ahora y fn_eventos_del_dia, con la hora de Venezuela.
+    `momento` es opcional, para probar con otra fecha y hora."""
+    try:
+        if momento is None:
+            momento = conn.execute(
+                "SELECT (now() AT TIME ZONE 'America/Caracas')::timestamp(0) AS m").fetchone()["m"]
+        hitos = conn.execute(
+            "SELECT * FROM fn_hitos_abiertos_ahora(%s, %s, %s, %s)",
+            (estado, municipio, parroquia, momento)).fetchall()
+        eventos = conn.execute(
+            "SELECT * FROM fn_eventos_del_dia(%s, %s, %s, %s)",
+            (estado, municipio, parroquia, momento.date())).fetchall()
+    except errors.UndefinedFunction:
+        raise HTTPException(503, "Falta correr en Supabase el script 07_valor_agregado_territorio.sql")
+    return {"momento": momento, "hitos": hitos, "eventos": eventos}

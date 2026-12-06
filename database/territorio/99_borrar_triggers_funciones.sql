@@ -58,6 +58,10 @@ DROP PROCEDURE IF EXISTS public.sp_registrar_municipio(varchar, varchar, varchar
 DROP FUNCTION  IF EXISTS public.fn_anclajes_cercanos(numeric, numeric, numeric, numeric);
 DROP FUNCTION  IF EXISTS public.fn_rutas_de_hito(integer);
 
+-- 3b. Funciones de valor agregado del script 07
+DROP FUNCTION  IF EXISTS public.fn_hitos_abiertos_ahora(varchar, varchar, varchar, timestamp);
+DROP FUNCTION  IF EXISTS public.fn_eventos_del_dia(varchar, varchar, varchar, date);
+
 -- 4. Función auxiliar
 DROP FUNCTION IF EXISTS public.fn_distancia_m(numeric, numeric, numeric, numeric);
 
