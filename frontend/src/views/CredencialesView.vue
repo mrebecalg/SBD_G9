@@ -1,12 +1,15 @@
 <script setup>
-import { computed, inject, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import QRCode from 'qrcode'
 import FrameShell from '../components/FrameShell.vue'
 import {
   cancelarCredencial,
   canjearCredencial,
+  cotizarCredencial,
   createCredencial,
-  getCatalogos,
   getCredenciales,
+  getExperienciasPorHito,
+  getHitosReservables,
   verificarCredencial,
 } from '../services/api.js'
 
@@ -35,24 +38,52 @@ const ceja_pagina = computed(() => {
   return 'AUDITORÍA DE CREDENCIALES'
 })
 
-// Catálogo de hitos (solo para visitante al emitir)
+// Catálogos y cotización dinámica (solo para visitante)
 const hitos = ref([])
+const filtro_estado = ref('')
+const filtro_municipio = ref('')
+const experiencias_hito = ref([])
+const cotizacion = ref(null)
+const cotizando = ref(false)
+const err_cotizacion = ref('')
 
-// Formulario emitir credencial (solo visitante)
+// Formulario adquirir pase (solo visitante)
 const hoy = new Date().toISOString().slice(0, 10)
 const form_emitir = reactive({
   id_hito: '',
+  id_expprom: '',
   fecha_visita: hoy,
   hora_visita: '10:00',
   numero_beneficiarios: 1,
-  monto: 10,
-  codigo: '',
 })
 const emitiendo = ref(false)
 
-const hito_seleccionado = computed(() =>
-  hitos.value.find((h) => Number(h.id_hito) === Number(form_emitir.id_hito)) || null
+const estados_disponibles = computed(() => {
+  const set = new Set(hitos.value.map((h) => h.nombre_estado).filter(Boolean))
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+const municipios_disponibles = computed(() => {
+  const base = filtro_estado.value
+    ? hitos.value.filter((h) => h.nombre_estado === filtro_estado.value)
+    : hitos.value
+  const set = new Set(base.map((h) => h.nombre_municipio).filter(Boolean))
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+const hitos_filtrados = computed(() =>
+  hitos.value.filter((h) => {
+    if (filtro_estado.value && h.nombre_estado !== filtro_estado.value) return false
+    if (filtro_municipio.value && h.nombre_municipio !== filtro_municipio.value) return false
+    return true
+  })
 )
+
+const hito_seleccionado = computed(() =>
+  hitos_filtrados.value.find((h) => Number(h.id_hito) === Number(form_emitir.id_hito)) || null
+)
+
+const validadores_autorizados = computed(() => cotizacion.value?.validadores_autorizados || [])
 
 // Panel de verificación y canje (solo guía y comercio)
 const codigo_verificar = ref('')
@@ -76,6 +107,92 @@ const cargando = ref(false)
 
 const ok_msg = ref('')
 const err_msg = ref('')
+const ultimo_pase_creado = ref(null)
+
+// Modal de Pase Digital con QR
+const modal_qr_abierto = ref(false)
+const credencial_qr = ref(null)
+const qr_data_url = ref('')
+const copiado_ok = ref(false)
+
+async function abrirModalQr(cr) {
+  if (!cr) return
+  credencial_qr.value = cr
+  copiado_ok.value = false
+  qr_data_url.value = ''
+  modal_qr_abierto.value = true
+
+  const nombreVisitante =
+    cr.nombre_visitante ||
+    [sesion?.value?.perfil?.nombre, sesion?.value?.perfil?.apellido].filter(Boolean).join(' ') ||
+    cr.id_usuario_visitante ||
+    sesion?.value?.id_usuario ||
+    ''
+
+  const nombreHito =
+    cr.nombre_hito ||
+    hitos.value.find((h) => Number(h.id_hito) === Number(cr.id_hito))?.nombre ||
+    `Hito #${cr.id_hito}`
+
+  const horaCorta = String(cr.hora_visita || '').slice(0, 5)
+  const montoFmt = Number(cr.monto || 0).toFixed(2)
+
+  const textoQr = [
+    'Plataforma: Rutas Venezuela',
+    `Código: ${cr.codigo}`,
+    `Visitante: ${nombreVisitante}`,
+    `Hito: ${nombreHito}`,
+    `Fecha y hora: ${cr.fecha_visita} ${horaCorta}`,
+    `Beneficiarios: ${cr.numero_beneficiarios}`,
+    `Monto: $${montoFmt}`,
+    `Estado: ${cr.estado}`,
+  ].join('\n')
+
+  try {
+    qr_data_url.value = await QRCode.toDataURL(textoQr, {
+      width: 260,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#1a1a1a', light: '#ffffff' },
+    })
+  } catch {
+    qr_data_url.value = ''
+  }
+}
+
+function cerrarModalQr() {
+  modal_qr_abierto.value = false
+  copiado_ok.value = false
+}
+
+function descargarQrPng() {
+  if (!qr_data_url.value || !credencial_qr.value) return
+  const enlace = document.createElement('a')
+  enlace.href = qr_data_url.value
+  enlace.download = `pase-${credencial_qr.value.codigo}.png`
+  document.body.appendChild(enlace)
+  enlace.click()
+  document.body.removeChild(enlace)
+}
+
+async function copiarCodigoQr() {
+  if (!credencial_qr.value?.codigo) return
+  try {
+    await navigator.clipboard.writeText(credencial_qr.value.codigo)
+    copiado_ok.value = true
+    setTimeout(() => {
+      copiado_ok.value = false
+    }, 2000)
+  } catch {
+    copiado_ok.value = false
+  }
+}
+
+function manejarTeclaEscape(ev) {
+  if (ev.key === 'Escape' && modal_qr_abierto.value) {
+    cerrarModalQr()
+  }
+}
 
 const total_paginas = computed(() => Math.max(1, Math.ceil(total.value / page_size.value)))
 
@@ -103,15 +220,100 @@ async function cargarCredenciales() {
 async function cargarHitos() {
   if (!es_visitante.value) return
   try {
-    const cat = await getCatalogos()
-    hitos.value = cat.hitos || []
+    const resp = await getHitosReservables()
+    hitos.value = resp.items || []
+
     if (hitos.value.length > 0 && !form_emitir.id_hito) {
       form_emitir.id_hito = hitos.value[0].id_hito
+      await actualizarExperienciasDeHito()
     }
   } catch {
     // Sin bloqueo
   }
 }
+
+async function alCambiarEstado() {
+  filtro_municipio.value = ''
+  await sincronizarHitoConFiltros()
+}
+
+async function alCambiarMunicipio() {
+  await sincronizarHitoConFiltros()
+}
+
+async function sincronizarHitoConFiltros() {
+  const lista = hitos_filtrados.value
+  if (lista.length === 0) {
+    form_emitir.id_hito = ''
+    experiencias_hito.value = []
+    form_emitir.id_expprom = ''
+    cotizacion.value = null
+    return
+  }
+  const sigueEnLista = lista.some((h) => Number(h.id_hito) === Number(form_emitir.id_hito))
+  if (!sigueEnLista) {
+    form_emitir.id_hito = lista[0].id_hito
+    await actualizarExperienciasDeHito()
+  }
+}
+
+async function actualizarExperienciasDeHito() {
+  if (!es_visitante.value || !form_emitir.id_hito) {
+    experiencias_hito.value = []
+    form_emitir.id_expprom = ''
+    return
+  }
+  try {
+    const resp = await getExperienciasPorHito(Number(form_emitir.id_hito))
+    experiencias_hito.value = resp.items || []
+    if (hito_seleccionado.value?.solo_con_experiencia && experiencias_hito.value.length > 0) {
+      form_emitir.id_expprom = experiencias_hito.value[0].id_expprom
+    } else {
+      form_emitir.id_expprom = ''
+    }
+    await actualizarCotizacion()
+  } catch {
+    experiencias_hito.value = []
+    form_emitir.id_expprom = ''
+  }
+}
+
+async function actualizarCotizacion() {
+  if (!es_visitante.value) return
+  err_cotizacion.value = ''
+  if (
+    !form_emitir.id_hito ||
+    !form_emitir.numero_beneficiarios ||
+    Number(form_emitir.numero_beneficiarios) < 1
+  ) {
+    cotizacion.value = null
+    return
+  }
+
+  cotizando.value = true
+  try {
+    const params = {
+      id_hito: Number(form_emitir.id_hito),
+      cantidad_beneficiarios: Number(form_emitir.numero_beneficiarios),
+    }
+    if (form_emitir.id_expprom) {
+      params.id_expprom = Number(form_emitir.id_expprom)
+    }
+    cotizacion.value = await cotizarCredencial(params)
+  } catch (err) {
+    cotizacion.value = null
+    err_cotizacion.value = err.message || 'No se pudo calcular el total.'
+  } finally {
+    cotizando.value = false
+  }
+}
+
+watch(
+  () => [form_emitir.id_expprom, form_emitir.numero_beneficiarios],
+  () => {
+    actualizarCotizacion()
+  }
+)
 
 function ordenarPor(campo) {
   if (sort_by.value === campo) {
@@ -140,14 +342,18 @@ async function emitirNuevaCredencial() {
       fecha_visita: form_emitir.fecha_visita,
       hora_visita: form_emitir.hora_visita,
       numero_beneficiarios: Number(form_emitir.numero_beneficiarios),
-      monto: Number(form_emitir.monto),
     }
-    if (form_emitir.codigo.trim() !== '') {
-      payload.codigo = form_emitir.codigo.trim()
+    if (form_emitir.id_expprom) {
+      payload.id_expprom = Number(form_emitir.id_expprom)
     }
     const resp = await createCredencial(payload)
-    ok_msg.value = `${resp.mensaje} Código asignado: ${resp.credencial.codigo}`
-    form_emitir.codigo = ''
+    const codigoGenerado = resp.codigo || resp.credencial?.codigo || ''
+    ultimo_pase_creado.value = {
+      ...(resp.credencial || {}),
+      codigo: codigoGenerado,
+      nombre_hito: hito_seleccionado.value?.nombre || '',
+    }
+    ok_msg.value = `Pase adquirido con éxito. Tu código de acceso es: ${codigoGenerado}`
     page.value = 1
     await cargarCredenciales()
   } catch (err) {
@@ -219,7 +425,12 @@ function claseEstado(estado) {
 }
 
 onMounted(async () => {
+  window.addEventListener('keydown', manejarTeclaEscape)
   await Promise.all([cargarHitos(), cargarCredenciales()])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', manejarTeclaEscape)
 })
 </script>
 
@@ -233,25 +444,88 @@ onMounted(async () => {
     @navegar="(destino) => emit('navegar', destino)"
     @cerrar_sesion="emit('cerrar_sesion')"
   >
-    <div v-if="ok_msg" class="ban" style="margin-bottom: 14px;">{{ ok_msg }}</div>
+    <div v-if="ok_msg" class="ban" style="margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <span>{{ ok_msg }}</span>
+      <button
+        v-if="es_visitante && ultimo_pase_creado"
+        type="button"
+        class="btn r"
+        style="padding: 6px 14px; font-size: 12px;"
+        @click="abrirModalQr(ultimo_pase_creado)"
+      >
+        Ver código QR
+      </button>
+    </div>
     <div v-if="err_msg" class="alerta_error">{{ err_msg }}</div>
 
-    <!-- PANEL EXCLUSIVO VISITANTE: EMITIR CREDENCIAL -->
+    <!-- PANEL EXCLUSIVO VISITANTE: ADQUIRIR PASE DIGITAL -->
     <form v-if="es_visitante" class="c" style="padding: 22px; margin-bottom: 20px;" @submit.prevent="emitirNuevaCredencial">
-      <h3 style="margin: 0 0 14px;">Emitir nueva credencial</h3>
+      <h3 style="margin: 0 0 14px;">Adquirir Pase Digital</h3>
       <div class="f">
+        <div>
+          <label>Estado</label>
+          <select v-model="filtro_estado" @change="alCambiarEstado">
+            <option value="">Todos los estados</option>
+            <option v-for="est in estados_disponibles" :key="est" :value="est">{{ est }}</option>
+          </select>
+        </div>
+        <div>
+          <label>Municipio</label>
+          <select v-model="filtro_municipio" @change="alCambiarMunicipio">
+            <option value="">Todos los municipios</option>
+            <option v-for="mun in municipios_disponibles" :key="mun" :value="mun">{{ mun }}</option>
+          </select>
+        </div>
+
         <div class="s2">
-          <label>Hito turístico *</label>
-          <select v-model="form_emitir.id_hito" required>
-            <option v-for="h in hitos" :key="h.id_hito" :value="h.id_hito">
-              {{ h.nombre }}
-              {{ h.libre_acceso ? '(Libre acceso)' : `(${String(h.hora_apertura || '').slice(0, 5)} - ${String(h.hora_cierre || '').slice(0, 5)})` }}
+          <label>Hito turístico * ({{ hitos_filtrados.length }} disponibles)</label>
+          <select v-if="hitos_filtrados.length > 0" v-model="form_emitir.id_hito" required @change="actualizarExperienciasDeHito">
+            <option v-for="h in hitos_filtrados" :key="h.id_hito" :value="h.id_hito">
+              {{ h.nombre }} ·
+              {{
+                h.solo_con_experiencia
+                  ? 'Experiencia promocional'
+                  : `Recinto pagado (${String(h.hora_apertura || '').slice(0, 5)} - ${String(h.hora_cierre || '').slice(0, 5)})`
+              }}
             </option>
           </select>
+          <p v-else class="subtexto" style="color: #9e1c1c; margin-top: 6px;">
+            No hay hitos reservables disponibles para la zona seleccionada.
+          </p>
           <p v-if="hito_seleccionado && !hito_seleccionado.libre_acceso" class="subtexto">
-            Horario operativo del hito: {{ String(hito_seleccionado.hora_apertura).slice(0, 5) }} a {{ String(hito_seleccionado.hora_cierre).slice(0, 5) }}.
+            {{ hito_seleccionado.nombre_municipio }}, {{ hito_seleccionado.nombre_estado }} · Horario operativo: {{ String(hito_seleccionado.hora_apertura).slice(0, 5) }} a {{ String(hito_seleccionado.hora_cierre).slice(0, 5) }}.
           </p>
         </div>
+
+        <div v-if="experiencias_hito.length > 0" class="s2">
+          <label>{{ hito_seleccionado?.solo_con_experiencia ? 'Experiencia promocional *' : 'Experiencia promocional disponible' }}</label>
+          <select v-model="form_emitir.id_expprom" :required="Boolean(hito_seleccionado?.solo_con_experiencia)">
+            <option v-if="!hito_seleccionado?.solo_con_experiencia" value="">Entrada estándar / Sin promoción</option>
+            <option v-for="exp in experiencias_hito" :key="exp.id_expprom" :value="exp.id_expprom">
+              {{ exp.titulo }} — $ {{ Number(exp.precio_neto).toFixed(2) }} ({{ Number(exp.porcentaje_descuento).toFixed(0) }}% desc. · {{ exp.cupos_disponibles_hoy }} cupos hoy)
+            </option>
+          </select>
+        </div>
+
+        <div v-if="hito_seleccionado" class="s2 caja-validadores">
+          <div class="eb">
+            VALIDADORES AUTORIZADOS PARA ESTE PASE · {{ hito_seleccionado.nombre_municipio }}, {{ hito_seleccionado.nombre_estado }}
+          </div>
+          <div v-if="validadores_autorizados.length > 0" class="chips-validadores">
+            <span
+              v-for="v in validadores_autorizados"
+              :key="v.id_usuario"
+              class="chip-validador"
+              :class="v.tipo === 'guia' ? 'chip-guia' : 'chip-comercio'"
+            >
+              <strong>{{ v.tipo === 'guia' ? 'Guía' : 'Comercio' }}:</strong> {{ v.nombre_visible }}
+            </span>
+          </div>
+          <p v-else class="subtexto" style="margin: 6px 0 0; color: #8a6a52;">
+            No hay guías ni comercios autorizados registrados en esta localidad para este hito.
+          </p>
+        </div>
+
         <div>
           <label>Fecha de visita *</label>
           <input v-model="form_emitir.fecha_visita" type="date" :min="hoy" required />
@@ -264,18 +538,21 @@ onMounted(async () => {
           <label>Número de beneficiarios *</label>
           <input v-model="form_emitir.numero_beneficiarios" type="number" min="1" required />
         </div>
-        <div>
-          <label>Monto ($) *</label>
-          <input v-model="form_emitir.monto" type="number" min="0" step="0.01" required />
-        </div>
-        <div class="s2">
-          <label>Código alfanumérico (opcional, se genera automáticamente si lo dejas vacío)</label>
-          <input v-model="form_emitir.codigo" type="text" placeholder="Solo letras y números, sin espacios ni guiones" />
+
+        <!-- Resumen de cotización de solo lectura -->
+        <div class="caja-cotizacion">
+          <div class="eb">RESUMEN DE PAGO</div>
+          <div v-if="cotizando" class="subtexto">Calculando total...</div>
+          <div v-else-if="err_cotizacion" class="subtexto" style="color: #9e1c1c;">{{ err_cotizacion }}</div>
+          <template v-else-if="cotizacion">
+            <div class="total-pagar">Total a pagar: $ {{ Number(cotizacion.monto_total).toFixed(2) }}</div>
+            <div class="subtexto">{{ cotizacion.concepto }}</div>
+          </template>
         </div>
       </div>
       <div class="row end" style="margin-top: 16px;">
         <button type="submit" class="btn r" :disabled="emitiendo">
-          {{ emitiendo ? 'Emitiendo...' : 'Emitir credencial' }}
+          {{ emitiendo ? 'Reservando...' : 'Reservar Entrada' }}
         </button>
       </div>
     </form>
@@ -396,7 +673,24 @@ onMounted(async () => {
             <td :colspan="es_institucion ? 8 : 7" class="celda-centro">No hay credenciales para mostrar.</td>
           </tr>
           <tr v-for="cr in items" :key="cr.codigo">
-            <td><code class="codigo-badge">{{ cr.codigo }}</code></td>
+            <td>
+              <button
+                v-if="es_visitante"
+                type="button"
+                class="codigo-badge codigo-clickeable"
+                title="Ver pase QR"
+                @click="abrirModalQr(cr)"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h1" />
+                </svg>
+                <span>{{ cr.codigo }}</span>
+              </button>
+              <code v-else class="codigo-badge">{{ cr.codigo }}</code>
+            </td>
             <td>{{ cr.nombre_hito }}</td>
             <td v-if="!es_visitante">
               <strong>{{ cr.nombre_visitante }}</strong>
@@ -438,6 +732,75 @@ onMounted(async () => {
       <div class="row" style="gap: 8px;">
         <button type="button" class="act" :disabled="page <= 1 || cargando" @click="page--; cargarCredenciales()">← Anterior</button>
         <button type="button" class="act" :disabled="page >= total_paginas || cargando" @click="page++; cargarCredenciales()">Siguiente →</button>
+      </div>
+    </div>
+
+    <!-- Modal de Pase Digital con Código QR -->
+    <div v-if="modal_qr_abierto && credencial_qr" class="qr-overlay" @click.self="cerrarModalQr">
+      <div class="qr-modal" role="dialog" aria-modal="true" aria-label="Pase Digital Rutas Venezuela">
+        <div class="qr-header">
+          <div>
+            <div class="eb" style="color: #fff; opacity: 0.9;">PASE DIGITAL · RUTAS VENEZUELA</div>
+            <div class="qr-codigo-titulo">{{ credencial_qr.codigo }}</div>
+          </div>
+          <span class="badge-estado" :class="claseEstado(credencial_qr.estado)">
+            {{ credencial_qr.estado }}
+          </span>
+        </div>
+
+        <div class="qr-body">
+          <div
+            v-if="credencial_qr.estado === 'cancelado' || credencial_qr.estado === 'vencido'"
+            class="qr-aviso-inactivo"
+          >
+            Este pase se encuentra en estado <strong>{{ credencial_qr.estado }}</strong> y no es válido para canje.
+          </div>
+
+          <div class="qr-img-wrap">
+            <img
+              v-if="qr_data_url"
+              :src="qr_data_url"
+              :alt="`Código QR del pase ${credencial_qr.codigo}`"
+              class="qr-img"
+            />
+            <div v-else class="subtexto">Generando código QR...</div>
+          </div>
+
+          <div class="qr-ficha">
+            <div class="qr-fila">
+              <span class="subtexto">Hito</span>
+              <strong>{{ credencial_qr.nombre_hito || hitos.find((h) => Number(h.id_hito) === Number(credencial_qr.id_hito))?.nombre || `Hito #${credencial_qr.id_hito}` }}</strong>
+            </div>
+            <div class="qr-fila">
+              <span class="subtexto">Fecha y hora</span>
+              <strong>{{ credencial_qr.fecha_visita }} · {{ String(credencial_qr.hora_visita || '').slice(0, 5) }}</strong>
+            </div>
+            <div class="qr-fila">
+              <span class="subtexto">Beneficiarios</span>
+              <strong>{{ credencial_qr.numero_beneficiarios }}</strong>
+            </div>
+            <div class="qr-fila">
+              <span class="subtexto">Monto</span>
+              <strong>$ {{ Number(credencial_qr.monto || 0).toFixed(2) }}</strong>
+            </div>
+            <div class="qr-fila">
+              <span class="subtexto">Estado</span>
+              <strong style="text-transform: capitalize;">{{ credencial_qr.estado }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="qr-footer">
+          <button type="button" class="btn r" :disabled="!qr_data_url" @click="descargarQrPng">
+            Descargar QR (PNG)
+          </button>
+          <button type="button" class="act" @click="copiarCodigoQr">
+            {{ copiado_ok ? '¡Código copiado!' : 'Copiar código' }}
+          </button>
+          <button type="button" class="act" @click="cerrarModalQr">
+            Cerrar
+          </button>
+        </div>
       </div>
     </div>
   </FrameShell>
@@ -573,5 +936,150 @@ onMounted(async () => {
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 14px;
+}
+.caja-cotizacion {
+  background: #faf6f0;
+  border: 1px solid #e7dac8;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.total-pagar {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0B54B8;
+  margin: 4px 0 2px;
+}
+.caja-validadores {
+  background: #faf6f0;
+  border: 1px solid #e7dac8;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.chips-validadores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.chip-validador {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.chip-comercio {
+  background: #fff3d6;
+  color: #7A4A00;
+  border: 1px solid #f0d08a;
+}
+.chip-guia {
+  background: #fdecec;
+  color: #9e1c1c;
+  border: 1px solid #f5b5b5;
+}
+.codigo-clickeable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #c9ddff;
+  cursor: pointer;
+  font-family: monospace;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.codigo-clickeable:hover {
+  background: #dce9ff;
+}
+.qr-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(26, 18, 12, 0.58);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 1000;
+}
+.qr-modal {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+}
+.qr-header {
+  background: #0B54B8;
+  color: #fff;
+  padding: 18px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.qr-codigo-titulo {
+  font-family: monospace;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  margin-top: 2px;
+}
+.qr-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.qr-aviso-inactivo {
+  width: 100%;
+  background: #fdecec;
+  border: 1px solid #f5b5b5;
+  color: #9e1c1c;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: center;
+}
+.qr-img-wrap {
+  background: #fff;
+  border: 2px dashed #e2d4c2;
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  place-items: center;
+}
+.qr-img {
+  width: 220px;
+  height: 220px;
+  display: block;
+}
+.qr-ficha {
+  width: 100%;
+  background: #faf6f0;
+  border: 1px solid #efe7dc;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.qr-fila {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.qr-footer {
+  padding: 14px 20px 18px;
+  border-top: 1px solid #efe7dc;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 </style>

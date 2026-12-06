@@ -799,9 +799,23 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
 
             cur.execute(
                 """
-                SELECT id_hito, nombre, libre_acceso, hora_apertura, hora_cierre
-                FROM hito_turistico
-                ORDER BY nombre;
+                SELECT
+                    h.id_hito,
+                    h.nombre,
+                    h.estado,
+                    h.libre_acceso,
+                    h.hora_apertura,
+                    h.hora_cierre,
+                    EXISTS (
+                        SELECT 1
+                        FROM experiencia_engloba_hito eh
+                        JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
+                        WHERE eh.id_hito = h.id_hito
+                          AND ep.fecha_activacion <= CURRENT_DATE
+                          AND ep.fecha_vencimiento >= CURRENT_DATE
+                    ) AS tiene_experiencia_vigente
+                FROM hito_turistico h
+                ORDER BY h.nombre;
                 """
             )
             hitos = [_serializar_fila(dict(h)) for h in cur.fetchall()]

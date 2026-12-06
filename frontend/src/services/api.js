@@ -207,6 +207,21 @@ export async function getCredenciales(params = {}) {
   return apiFetch(`/credenciales${buildQuery(params)}`, { method: 'GET', auth: true })
 }
 
+export async function getHitosReservables(params = {}) {
+  return apiFetch(`/credenciales/hitos-reservables${buildQuery(params)}`, {
+    method: 'GET',
+    auth: true,
+  })
+}
+
+export async function getExperienciasPorHito(idHito) {
+  return apiFetch(`/credenciales/experiencias-hito/${idHito}`, { method: 'GET', auth: true })
+}
+
+export async function cotizarCredencial(params = {}) {
+  return apiFetch(`/credenciales/cotizar${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
 export async function createCredencial(payload) {
   return apiFetch('/credenciales', { method: 'POST', body: payload, auth: true })
 }
@@ -238,6 +253,10 @@ export async function canjearCredencial(codigo, fechaHora = null) {
 // Evaluaciones y Valoraciones
 export async function getEvaluaciones(params = {}) {
   return apiFetch(`/evaluaciones${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function getEvaluacionesElegibles() {
+  return apiFetch('/evaluaciones/elegibles', { method: 'GET', auth: true })
 }
 
 export async function getResumenRuta(params = {}) {

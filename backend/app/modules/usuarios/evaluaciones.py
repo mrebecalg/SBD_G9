@@ -152,6 +152,68 @@ def listar_evaluaciones(
     }
 
 
+@router.get("/elegibles")
+def lugares_elegibles(
+    current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
+    conn=Depends(get_db),
+):
+    """
+    Devuelve exclusivamente las rutas e hitos elegibles para evaluar por el visitante autenticado,
+    replicando exactamente las condiciones del trigger RE-31 (fn_chk_evaluacion_recorrido).
+    """
+    uid = current_user["id_usuario"]
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    r.nombre_ruta,
+                    r.nombre_estado_origen AS estado,
+                    r.nombre_municipio_origen AS municipio,
+                    MAX(r.fecha_hora_fin)::date AS ultima_visita
+                FROM recorrido r
+                WHERE r.id_usuario_visitante = %s
+                  AND r.estado = 'completado'
+                  AND r.fecha_hora_fin IS NOT NULL
+                  AND r.fecha_hora_fin::date <= CURRENT_DATE
+                  AND r.nombre_ruta IS NOT NULL
+                  AND r.nombre_estado_origen IS NOT NULL
+                  AND r.nombre_municipio_origen IS NOT NULL
+                GROUP BY r.nombre_ruta, r.nombre_estado_origen, r.nombre_municipio_origen
+                ORDER BY r.nombre_ruta;
+                """,
+                (uid,),
+            )
+            rutas = [_serializar_fila(dict(r)) for r in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT
+                    h.id_hito,
+                    h.nombre,
+                    MAX(r.fecha_hora_fin)::date AS ultima_visita
+                FROM recorrido r
+                JOIN hito_turistico h ON h.id_hito = r.id_hito
+                WHERE r.id_usuario_visitante = %s
+                  AND r.estado = 'completado'
+                  AND r.fecha_hora_fin IS NOT NULL
+                  AND r.fecha_hora_fin::date <= CURRENT_DATE
+                  AND r.id_hito IS NOT NULL
+                GROUP BY h.id_hito, h.nombre
+                ORDER BY h.nombre;
+                """,
+                (uid,),
+            )
+            hitos = [_serializar_fila(dict(h)) for h in cur.fetchall()]
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    return {
+        "rutas": rutas,
+        "hitos": hitos,
+    }
+
+
 @router.get("/resumen/ruta")
 def resumen_ruta(
     nombre_ruta: str = Query(..., min_length=1),

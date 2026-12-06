@@ -4,8 +4,8 @@ import FrameShell from '../components/FrameShell.vue'
 import {
   createEvaluacion,
   deleteEvaluacion,
-  getCatalogos,
   getEvaluaciones,
+  getEvaluacionesElegibles,
   updateEvaluacion,
 } from '../services/api.js'
 
@@ -21,7 +21,12 @@ const id_usuario = computed(() => sesion?.value?.id_usuario || '')
 
 const rutas = ref([])
 const hitos = ref([])
+const cargando_elegibles = ref(true)
 const mis_evaluaciones = ref([])
+
+const tiene_rutas = computed(() => rutas.value.length > 0)
+const tiene_hitos = computed(() => hitos.value.length > 0)
+const tiene_elegibles = computed(() => tiene_rutas.value || tiene_hitos.value)
 const cargando = ref(false)
 const enviando = ref(false)
 const ok_msg = ref('')
@@ -50,20 +55,35 @@ const ruta_obj = computed(() =>
   rutas.value.find((r) => `${r.nombre_ruta}||${r.estado}||${r.municipio}` === form.ruta_key) || null
 )
 
-async function cargarCatalogos() {
+async function cargarElegibles() {
+  cargando_elegibles.value = true
   try {
-    const cat = await getCatalogos()
-    rutas.value = cat.rutas || []
-    hitos.value = cat.hitos || []
-    if (rutas.value.length > 0 && !form.ruta_key) {
+    const data = await getEvaluacionesElegibles()
+    rutas.value = data.rutas || []
+    hitos.value = data.hitos || []
+
+    if (rutas.value.length > 0) {
       const r0 = rutas.value[0]
       form.ruta_key = `${r0.nombre_ruta}||${r0.estado}||${r0.municipio}`
+    } else {
+      form.ruta_key = ''
     }
-    if (hitos.value.length > 0 && !form.id_hito) {
+
+    if (hitos.value.length > 0) {
       form.id_hito = hitos.value[0].id_hito
+    } else {
+      form.id_hito = ''
     }
-  } catch {
-    // Sin bloqueo
+
+    if (rutas.value.length > 0) {
+      form.tipo = 'ruta'
+    } else if (hitos.value.length > 0) {
+      form.tipo = 'hito'
+    }
+  } catch (err) {
+    err_msg.value = err.message || 'No se pudieron consultar tus recorridos elegibles.'
+  } finally {
+    cargando_elegibles.value = false
   }
 }
 
@@ -176,7 +196,7 @@ async function eliminar(ev) {
 }
 
 onMounted(async () => {
-  await Promise.all([cargarCatalogos(), cargarMisEvaluaciones()])
+  await Promise.all([cargarElegibles(), cargarMisEvaluaciones()])
 })
 </script>
 
@@ -193,27 +213,42 @@ onMounted(async () => {
     <div v-if="ok_msg" class="ban" style="margin-bottom: 14px;">{{ ok_msg }}</div>
     <div v-if="err_msg" class="alerta_error">{{ err_msg }}</div>
 
-    <!-- Formulario de nueva evaluación -->
-    <form class="c" style="padding: 24px; margin-bottom: 24px;" @submit.prevent="publicarEvaluacion">
+    <!-- Estado de carga o sin visitas elegibles -->
+    <div v-if="cargando_elegibles" class="c" style="padding: 24px; margin-bottom: 24px; text-align: center;">
+      Consultando tus recorridos completados...
+    </div>
+
+    <div v-else-if="!tiene_elegibles" class="c" style="padding: 28px; margin-bottom: 24px; text-align: center;">
+      <p style="margin: 0; font-size: 15px; color: #5c4033; line-height: 1.5;">
+        Aún no tienes recorridos completados ni visitas registradas para evaluar. Cuando completes una ruta o canjees un pase en un hito, podrás calificar tu experiencia aquí.
+      </p>
+    </div>
+
+    <!-- Formulario de nueva evaluación (solo lugares elegibles) -->
+    <form v-else class="c" style="padding: 24px; margin-bottom: 24px;" @submit.prevent="publicarEvaluacion">
       <h3 style="margin: 0 0 14px;">Comparte tu valoración</h3>
 
       <!-- Selector XOR Ruta vs Hito -->
-      <div class="row" style="gap: 10px; margin-bottom: 16px;">
+      <div class="row" style="gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
         <button
           type="button"
           class="act"
           :class="{ tab_activa_btn: form.tipo === 'ruta' }"
+          :disabled="!tiene_rutas"
+          :title="!tiene_rutas ? 'No tienes rutas completadas para evaluar' : ''"
           @click="form.tipo = 'ruta'"
         >
-          Evaluar una Ruta
+          Evaluar una Ruta {{ !tiene_rutas ? '(sin rutas completadas)' : '' }}
         </button>
         <button
           type="button"
           class="act"
           :class="{ tab_activa_btn: form.tipo === 'hito' }"
+          :disabled="!tiene_hitos"
+          :title="!tiene_hitos ? 'No tienes hitos con visita completada para evaluar' : ''"
           @click="form.tipo = 'hito'"
         >
-          Evaluar un Hito Turístico
+          Evaluar un Hito Turístico {{ !tiene_hitos ? '(sin hitos visitados)' : '' }}
         </button>
       </div>
 

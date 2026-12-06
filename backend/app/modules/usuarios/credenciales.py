@@ -1,6 +1,5 @@
 from datetime import date, datetime, time
 from decimal import Decimal
-import secrets
 from typing import Any, Dict, List, Optional
 
 import psycopg2
@@ -13,14 +12,232 @@ from app.modules.usuarios.service import _serializar_fila, _traducir_error_pg
 
 router = APIRouter(prefix="/api/credenciales", tags=["Credenciales Digitales"])
 
+TARIFA_BASE_RECINTO = Decimal("10.00")
+
 
 class CredencialCreateRequest(BaseModel):
-    codigo: Optional[str] = Field(default=None, min_length=4, max_length=40)
     fecha_visita: date
     hora_visita: time
-    monto: Decimal = Field(..., ge=0)
     numero_beneficiarios: int = Field(..., ge=1)
     id_hito: int = Field(..., ge=1)
+    id_expprom: Optional[int] = Field(default=None, ge=1)
+
+
+def _obtener_validadores_autorizados(
+    cur,
+    id_hito: int,
+    id_expprom: Optional[int] = None,
+) -> List[Dict[str, str]]:
+    """Devuelve unicamente los validadores (comercios y guias) locales o asignados al hito/experiencia."""
+    validadores: Dict[str, Dict[str, str]] = {}
+
+    if id_expprom is not None:
+        cur.execute(
+            """
+            SELECT
+                c.id_usuario AS id_comercio,
+                c.razon_social,
+                g.id_usuario AS id_guia,
+                (g.nombre || ' ' || g.apellido) AS nombre_guia
+            FROM experiencia_promocional ep
+            JOIN comercio c ON c.id_usuario = ep.id_usuario_comercio
+            JOIN guia g ON g.id_usuario = ep.id_usuario_guia
+            WHERE ep.id_expprom = %s;
+            """,
+            (id_expprom,),
+        )
+        row = cur.fetchone()
+        if row:
+            return [
+                {
+                    "id_usuario": row["id_comercio"],
+                    "tipo": "comercio",
+                    "nombre_visible": row["razon_social"],
+                },
+                {
+                    "id_usuario": row["id_guia"],
+                    "tipo": "guia",
+                    "nombre_visible": row["nombre_guia"],
+                },
+            ]
+        return []
+
+    cur.execute(
+        "SELECT nombre_municipio, nombre_estado FROM hito_turistico WHERE id_hito = %s;",
+        (id_hito,),
+    )
+    hito_loc = cur.fetchone()
+    if not hito_loc:
+        return []
+
+    zona_hito = f"{(hito_loc['nombre_municipio'] or '').strip()}, {(hito_loc['nombre_estado'] or '').strip()}"
+
+    # 1. Guias locales: zona_asignada coincide exactamente con "Municipio, Estado" del hito
+    cur.execute(
+        """
+        SELECT DISTINCT g.id_usuario, (g.nombre || ' ' || g.apellido) AS nombre_visible
+        FROM guia g
+        WHERE BTRIM(g.zona_asignada) = %s
+        ORDER BY nombre_visible;
+        """,
+        (zona_hito,),
+    )
+    for r in cur.fetchall():
+        validadores[r["id_usuario"]] = {
+            "id_usuario": r["id_usuario"],
+            "tipo": "guia",
+            "nombre_visible": r["nombre_visible"],
+        }
+
+    # 2. Comercios locales: vinculados a una experiencia que englobe el hito
+    #    O a una experiencia de una ruta que incluya ese hito en ruta_incluye
+    cur.execute(
+        """
+        SELECT DISTINCT c.id_usuario, c.razon_social AS nombre_visible
+        FROM comercio c
+        JOIN experiencia_promocional ep ON ep.id_usuario_comercio = c.id_usuario
+        WHERE EXISTS (
+                SELECT 1
+                FROM experiencia_engloba_hito eh
+                WHERE eh.id_expprom = ep.id_expprom
+                  AND eh.id_hito = %s
+              )
+           OR EXISTS (
+                SELECT 1
+                FROM ruta_incluye ri
+                WHERE ri.nombre_ruta = ep.nombre_ruta
+                  AND ri.nombre_estado_origen = ep.nombre_estado_origen
+                  AND ri.nombre_municipio_origen = ep.nombre_municipio_origen
+                  AND ri.id_hito = %s
+              )
+        ORDER BY nombre_visible;
+        """,
+        (id_hito, id_hito),
+    )
+    for r in cur.fetchall():
+        validadores[r["id_usuario"]] = {
+            "id_usuario": r["id_usuario"],
+            "tipo": "comercio",
+            "nombre_visible": r["nombre_visible"],
+        }
+
+    return sorted(validadores.values(), key=lambda x: (x["tipo"], x["nombre_visible"]))
+
+
+def _cotizar_credencial_db(
+    cur,
+    id_hito: int,
+    cantidad_beneficiarios: int,
+    id_expprom: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Calcula y valida en el servidor el monto unitario, monto total, concepto y validadores autorizados."""
+    cur.execute(
+        "SELECT id_hito, nombre, estado, libre_acceso FROM hito_turistico WHERE id_hito = %s;",
+        (id_hito,),
+    )
+    hito = cur.fetchone()
+    if not hito:
+        raise HTTPException(status_code=404, detail="El hito turistico seleccionado no existe.")
+
+    if (hito["estado"] or "").strip().lower() != "disponible":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"El hito '{hito['nombre']}' no esta disponible para reservas (estado actual: {hito['estado']}).",
+        )
+
+    if id_expprom is not None:
+        cur.execute(
+            """
+            SELECT
+                ep.id_expprom,
+                ep.titulo,
+                ep.fecha_activacion,
+                ep.fecha_vencimiento,
+                fn_precio_neto_experiencia(ep.id_expprom) AS precio_neto
+            FROM experiencia_promocional ep
+            WHERE ep.id_expprom = %s;
+            """,
+            (id_expprom,),
+        )
+        exp = cur.fetchone()
+        if not exp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La experiencia promocional seleccionada no existe.",
+            )
+
+        hoy = date.today()
+        if not (exp["fecha_activacion"] <= hoy <= exp["fecha_vencimiento"]):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La experiencia promocional seleccionada no se encuentra vigente hoy.",
+            )
+
+        cur.execute(
+            """
+            SELECT 1 FROM experiencia_engloba_hito
+            WHERE id_expprom = %s AND id_hito = %s;
+            """,
+            (id_expprom, id_hito),
+        )
+        if not cur.fetchone():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El hito seleccionado no pertenece a la experiencia promocional indicada.",
+            )
+
+        monto_unitario = Decimal(str(exp["precio_neto"])).quantize(Decimal("0.01"))
+        monto_total = (monto_unitario * Decimal(cantidad_beneficiarios)).quantize(Decimal("0.01"))
+        concepto = f"Experiencia '{exp['titulo']}' ($ {monto_unitario:.2f} × {cantidad_beneficiarios})"
+        validadores = _obtener_validadores_autorizados(cur, id_hito=id_hito, id_expprom=id_expprom)
+        return {
+            "monto_unitario": float(monto_unitario),
+            "monto_total": float(monto_total),
+            "concepto": concepto,
+            "validadores_autorizados": validadores,
+        }
+
+    # Sin experiencia promocional: solo recintos pagados (libre_acceso = FALSE)
+    if hito["libre_acceso"] is True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"El hito '{hito['nombre']}' es de libre acceso y no requiere entrada estandar; solo puede reservarse mediante una experiencia promocional vigente.",
+        )
+
+    monto_unitario = TARIFA_BASE_RECINTO
+    monto_total = (monto_unitario * Decimal(cantidad_beneficiarios)).quantize(Decimal("0.01"))
+    concepto = f"Entrada estándar en {hito['nombre']} ($ {monto_unitario:.2f} × {cantidad_beneficiarios})"
+
+    validadores = _obtener_validadores_autorizados(cur, id_hito=id_hito, id_expprom=None)
+    return {
+        "monto_unitario": float(monto_unitario),
+        "monto_total": float(monto_total),
+        "concepto": concepto,
+        "validadores_autorizados": validadores,
+    }
+
+
+def _generar_codigo_credencial(cur) -> str:
+    """Genera el siguiente codigo correlativo alfanumerico CRED<YYYY><000N> verificado contra credencial."""
+    prefijo = f"CRED{date.today().year}"
+    cur.execute(
+        """
+        SELECT COALESCE(
+            MAX(SUBSTRING(codigo FROM %s)::INTEGER),
+            0
+        ) AS max_seq
+        FROM credencial
+        WHERE codigo ~ %s;
+        """,
+        (len(prefijo) + 1, f"^{prefijo}[0-9]+$"),
+    )
+    siguiente = int(cur.fetchone()["max_seq"]) + 1
+    while True:
+        candidato = f"{prefijo}{siguiente:04d}"
+        cur.execute("SELECT 1 FROM credencial WHERE codigo = %s;", (candidato,))
+        if not cur.fetchone():
+            return candidato
+        siguiente += 1
 
 
 class CredencialCanjeRequest(BaseModel):
@@ -141,21 +358,174 @@ def listar_credenciales(
     }
 
 
+@router.get("/hitos-reservables")
+def listar_hitos_reservables(
+    estado: Optional[str] = Query(default=None),
+    municipio: Optional[str] = Query(default=None),
+    _current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
+    conn=Depends(get_db),
+):
+    """
+    Devuelve unicamente hitos en estado 'disponible' que sean:
+    - recintos pagados (libre_acceso = FALSE), o
+    - hitos de libre acceso (libre_acceso = TRUE) con al menos una experiencia promocional vigente hoy.
+    """
+    hoy = date.today()
+    filtros_extra: List[str] = []
+    params_extra: List[Any] = []
+    if estado and estado.strip():
+        filtros_extra.append("h.nombre_estado ILIKE %s")
+        params_extra.append(estado.strip())
+    if municipio and municipio.strip():
+        filtros_extra.append("h.nombre_municipio ILIKE %s")
+        params_extra.append(municipio.strip())
+
+    extra_sql = f"AND {' AND '.join(filtros_extra)}" if filtros_extra else ""
+
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    h.id_hito,
+                    h.nombre,
+                    h.estado,
+                    h.libre_acceso,
+                    h.hora_apertura,
+                    h.hora_cierre,
+                    h.nombre_estado,
+                    h.nombre_municipio,
+                    h.nombre_parroquia,
+                    EXISTS (
+                        SELECT 1
+                        FROM experiencia_engloba_hito eh
+                        JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
+                        WHERE eh.id_hito = h.id_hito
+                          AND ep.fecha_activacion <= %s
+                          AND ep.fecha_vencimiento >= %s
+                    ) AS tiene_experiencia_vigente,
+                    (h.libre_acceso IS TRUE) AS solo_con_experiencia
+                FROM hito_turistico h
+                WHERE LOWER(h.estado) = 'disponible'
+                  AND (
+                      h.libre_acceso = FALSE
+                      OR EXISTS (
+                          SELECT 1
+                          FROM experiencia_engloba_hito eh
+                          JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
+                          WHERE eh.id_hito = h.id_hito
+                            AND ep.fecha_activacion <= %s
+                            AND ep.fecha_vencimiento >= %s
+                      )
+                  )
+                  {extra_sql}
+                ORDER BY h.nombre;
+                """,
+                tuple([hoy, hoy, hoy, hoy] + params_extra),
+            )
+            filas = cur.fetchall()
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    return {"items": [_serializar_fila(dict(f)) for f in filas]}
+
+
+@router.get("/experiencias-hito/{id_hito}")
+def experiencias_vigentes_por_hito(
+    id_hito: int,
+    _current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
+    conn=Depends(get_db),
+):
+    hoy = date.today()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    ep.id_expprom,
+                    ep.titulo,
+                    fn_precio_neto_experiencia(ep.id_expprom) AS precio_neto,
+                    ep.porcentaje_descuento,
+                    GREATEST(
+                        0,
+                        ep.cupo_maximo - COALESCE(
+                            (
+                                SELECT SUM(cr.numero_beneficiarios)
+                                FROM credencial cr
+                                WHERE cr.fecha_visita = %s
+                                  AND cr.estado IN ('emitido', 'canjeado')
+                                  AND cr.id_hito IN (
+                                      SELECT eh2.id_hito
+                                      FROM experiencia_engloba_hito eh2
+                                      WHERE eh2.id_expprom = ep.id_expprom
+                                  )
+                            ),
+                            0
+                        )
+                    ) AS cupos_disponibles_hoy,
+                    ep.id_usuario_comercio AS id_comercio,
+                    c.razon_social AS razon_social_comercio,
+                    ep.id_usuario_guia AS id_guia,
+                    (g.nombre || ' ' || g.apellido) AS nombre_guia
+                FROM experiencia_promocional ep
+                JOIN experiencia_engloba_hito eh ON eh.id_expprom = ep.id_expprom
+                JOIN comercio c ON c.id_usuario = ep.id_usuario_comercio
+                JOIN guia g ON g.id_usuario = ep.id_usuario_guia
+                WHERE eh.id_hito = %s
+                  AND ep.fecha_activacion <= %s
+                  AND ep.fecha_vencimiento >= %s
+                ORDER BY ep.fecha_vencimiento ASC, ep.titulo ASC;
+                """,
+                (hoy, id_hito, hoy, hoy),
+            )
+            filas = cur.fetchall()
+            validadores = _obtener_validadores_autorizados(cur, id_hito=id_hito, id_expprom=None)
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    return {
+        "items": [_serializar_fila(dict(f)) for f in filas],
+        "validadores_autorizados": validadores,
+    }
+
+
+@router.get("/cotizar")
+def cotizar_credencial(
+    id_hito: int = Query(..., ge=1),
+    cantidad_beneficiarios: int = Query(..., ge=1),
+    id_expprom: Optional[int] = Query(default=None, ge=1),
+    _current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
+    conn=Depends(get_db),
+):
+    try:
+        with conn.cursor() as cur:
+            return _cotizar_credencial_db(
+                cur,
+                id_hito=id_hito,
+                cantidad_beneficiarios=cantidad_beneficiarios,
+                id_expprom=id_expprom,
+            )
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 def emitir_credencial(
     payload: CredencialCreateRequest,
     current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
     conn=Depends(get_db),
 ):
-    codigo = (
-        payload.codigo.strip()
-        if payload.codigo and payload.codigo.strip()
-        else f"CRED{date.today().strftime('%Y%m%d')}{secrets.token_hex(3).upper()}"
-    )
     uid = current_user["id_usuario"]
 
     try:
         with conn.cursor() as cur:
+            cotizacion = _cotizar_credencial_db(
+                cur,
+                id_hito=payload.id_hito,
+                cantidad_beneficiarios=payload.numero_beneficiarios,
+                id_expprom=payload.id_expprom,
+            )
+            codigo = _generar_codigo_credencial(cur)
             cur.execute(
                 """
                 INSERT INTO credencial (
@@ -174,7 +544,7 @@ def emitir_credencial(
                     codigo,
                     payload.fecha_visita,
                     payload.hora_visita,
-                    payload.monto,
+                    Decimal(str(cotizacion["monto_total"])),
                     payload.numero_beneficiarios,
                     uid,
                     payload.id_hito,
@@ -186,9 +556,13 @@ def emitir_credencial(
         conn.rollback()
         raise _traducir_error_pg(exc)
 
+    cred_dict = _serializar_fila(dict(creada))
     return {
-        "mensaje": "Credencial emitida exitosamente.",
-        "credencial": _serializar_fila(dict(creada)),
+        "mensaje": "Pase adquirido con exito.",
+        "codigo": cred_dict["codigo"],
+        "cotizacion": cotizacion,
+        "validadores_autorizados": cotizacion["validadores_autorizados"],
+        "credencial": cred_dict,
     }
 
 
