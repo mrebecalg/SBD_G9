@@ -105,6 +105,14 @@ def update_me(
     )
 
 
+@usuarios_router.get("/catalogos")
+def catalogos(
+    _current_user: Dict[str, str] = Depends(get_current_user),
+    conn=Depends(get_db),
+):
+    return service.obtener_catalogos(conn)
+
+
 @usuarios_router.get("/guias", response_model=GuiasDirectorioResponse)
 def listar_guias(
     search: Optional[str] = Query(default=None),

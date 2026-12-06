@@ -156,3 +156,109 @@ export async function registerInstitucion(payload) {
 export function logout() {
   clearSession()
 }
+
+function buildQuery(params = {}) {
+  const query = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== null && v !== undefined && String(v).trim() !== '') {
+      query.append(k, String(v).trim())
+    }
+  }
+  const qs = query.toString()
+  return qs ? `?${qs}` : ''
+}
+
+// Catálogos de apoyo
+export async function getCatalogos() {
+  return apiFetch('/usuarios/catalogos', { method: 'GET', auth: true })
+}
+
+// Experiencias Promocionales y Comercios Aliados
+export async function getExperiencias(params = {}) {
+  return apiFetch(`/experiencias${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function getExperienciasVigentes(params = {}) {
+  return apiFetch(`/experiencias/vigentes${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function getComerciosRuta(params = {}) {
+  return apiFetch(`/experiencias/comercios-ruta${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function createExperiencia(payload) {
+  return apiFetch('/experiencias', { method: 'POST', body: payload, auth: true })
+}
+
+export async function updateExperiencia(idExpprom, payload) {
+  return apiFetch(`/experiencias/${idExpprom}`, { method: 'PUT', body: payload, auth: true })
+}
+
+export async function deleteExperiencia(idExpprom) {
+  return apiFetch(`/experiencias/${idExpprom}`, { method: 'DELETE', auth: true })
+}
+
+// Credenciales Digitales
+export async function getCredenciales(params = {}) {
+  return apiFetch(`/credenciales${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function createCredencial(payload) {
+  return apiFetch('/credenciales', { method: 'POST', body: payload, auth: true })
+}
+
+export async function cancelarCredencial(codigo) {
+  return apiFetch(`/credenciales/${encodeURIComponent(codigo)}/cancelar`, {
+    method: 'PATCH',
+    auth: true,
+  })
+}
+
+export async function verificarCredencial(codigo, fechaHora = null) {
+  const qs = fechaHora ? buildQuery({ fecha_hora: fechaHora }) : ''
+  return apiFetch(`/credenciales/${encodeURIComponent(codigo)}/verificar${qs}`, {
+    method: 'GET',
+    auth: true,
+  })
+}
+
+export async function canjearCredencial(codigo, fechaHora = null) {
+  const body = fechaHora ? { fecha_hora_canje: fechaHora } : {}
+  return apiFetch(`/credenciales/${encodeURIComponent(codigo)}/canjear`, {
+    method: 'POST',
+    body,
+    auth: true,
+  })
+}
+
+// Evaluaciones y Valoraciones
+export async function getEvaluaciones(params = {}) {
+  return apiFetch(`/evaluaciones${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function getResumenRuta(params = {}) {
+  return apiFetch(`/evaluaciones/resumen/ruta${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function getResumenHito(idHito) {
+  return apiFetch(`/evaluaciones/resumen/hito/${idHito}`, { method: 'GET', auth: true })
+}
+
+export async function createEvaluacion(payload) {
+  return apiFetch('/evaluaciones', { method: 'POST', body: payload, auth: true })
+}
+
+export async function updateEvaluacion(codigoResena, payload) {
+  return apiFetch(`/evaluaciones/${encodeURIComponent(codigoResena)}`, {
+    method: 'PUT',
+    body: payload,
+    auth: true,
+  })
+}
+
+export async function deleteEvaluacion(codigoResena) {
+  return apiFetch(`/evaluaciones/${encodeURIComponent(codigoResena)}`, {
+    method: 'DELETE',
+    auth: true,
+  })
+}

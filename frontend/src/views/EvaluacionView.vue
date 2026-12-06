@@ -1,105 +1,443 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import {
+  createEvaluacion,
+  deleteEvaluacion,
+  getCatalogos,
+  getEvaluaciones,
+  updateEvaluacion,
+} from '../services/api.js'
 
-const props = defineProps({
+defineProps({
   rol_actual: { type: String, default: 'Visitante' },
-  clave_rol_actual: { type: String, default: 'v' }
+  clave_rol_actual: { type: String, default: 'v' },
 })
 
-const emit = defineEmits(['navegar', 'cambiar_rol', 'cerrar_sesion'])
+const emit = defineEmits(['navegar', 'cerrar_sesion'])
 
-const calificacion_estrellas = ref(4)
-const seguridad_percibida_estrellas = ref(5)
-const opinion_comentario_texto = ref('')
-const mensaje_notificacion_resena = ref('')
+const sesion = inject('sesion_usuario', ref(null))
+const id_usuario = computed(() => sesion?.value?.id_usuario || '')
 
-function generar_estrellas_graficas(cantidad) {
-  return '★'.repeat(cantidad) + '☆'.repeat(5 - cantidad)
+const rutas = ref([])
+const hitos = ref([])
+const mis_evaluaciones = ref([])
+const cargando = ref(false)
+const enviando = ref(false)
+const ok_msg = ref('')
+const err_msg = ref('')
+
+// Formulario de nueva evaluación (XOR Ruta vs Hito)
+const form = reactive({
+  tipo: 'ruta', // 'ruta' | 'hito'
+  ruta_key: '',
+  id_hito: '',
+  calificacion: 5,
+  seguridad_percibida: 5,
+  opinion: '',
+})
+
+// Edición inline de reseña existente
+const editando_codigo = ref(null)
+const form_edit = reactive({
+  calificacion: 5,
+  seguridad_percibida: 5,
+  opinion: '',
+})
+const guardando_edit = ref(false)
+
+const ruta_obj = computed(() =>
+  rutas.value.find((r) => `${r.nombre_ruta}||${r.estado}||${r.municipio}` === form.ruta_key) || null
+)
+
+async function cargarCatalogos() {
+  try {
+    const cat = await getCatalogos()
+    rutas.value = cat.rutas || []
+    hitos.value = cat.hitos || []
+    if (rutas.value.length > 0 && !form.ruta_key) {
+      const r0 = rutas.value[0]
+      form.ruta_key = `${r0.nombre_ruta}||${r0.estado}||${r0.municipio}`
+    }
+    if (hitos.value.length > 0 && !form.id_hito) {
+      form.id_hito = hitos.value[0].id_hito
+    }
+  } catch {
+    // Sin bloqueo
+  }
 }
 
-function publicar_resena_boton() {
-  mensaje_notificacion_resena.value = '✓ ¡Gracias por tu reseña! Ha sido publicada y verificada por la comunidad.'
-  setTimeout(() => {
-    mensaje_notificacion_resena.value = ''
-    emit('navegar', 'comunidad')
-  }, 1200)
+async function cargarMisEvaluaciones() {
+  cargando.value = true
+  try {
+    const resp = await getEvaluaciones({
+      solo_verificadas: false,
+      page: 1,
+      page_size: 50,
+      sort_by: 'fecha_emision',
+      sort_dir: 'desc',
+    })
+    mis_evaluaciones.value = (resp.items || []).filter(
+      (ev) => ev.id_usuario_visitante === id_usuario.value
+    )
+  } catch (err) {
+    err_msg.value = err.message || 'No se pudieron cargar tus evaluaciones.'
+  } finally {
+    cargando.value = false
+  }
 }
+
+async function publicarEvaluacion() {
+  ok_msg.value = ''
+  err_msg.value = ''
+  enviando.value = true
+
+  try {
+    const payload = {
+      calificacion: Number(form.calificacion),
+      seguridad_percibida: Number(form.seguridad_percibida),
+      opinion: form.opinion.trim(),
+      recorrido_verificado: true,
+    }
+
+    if (form.tipo === 'ruta') {
+      if (!ruta_obj.value) {
+        err_msg.value = 'Selecciona una ruta para evaluar.'
+        enviando.value = false
+        return
+      }
+      payload.nombre_ruta = ruta_obj.value.nombre_ruta
+      payload.nombre_estado_origen = ruta_obj.value.estado
+      payload.nombre_municipio_origen = ruta_obj.value.municipio
+      payload.id_hito = null
+    } else {
+      if (!form.id_hito) {
+        err_msg.value = 'Selecciona un hito para evaluar.'
+        enviando.value = false
+        return
+      }
+      payload.id_hito = Number(form.id_hito)
+      payload.nombre_ruta = null
+      payload.nombre_estado_origen = null
+      payload.nombre_municipio_origen = null
+    }
+
+    const resp = await createEvaluacion(payload)
+    ok_msg.value = resp.mensaje
+    form.opinion = ''
+    await cargarMisEvaluaciones()
+  } catch (err) {
+    err_msg.value = err.message || 'No se pudo publicar la evaluación.'
+  } finally {
+    enviando.value = false
+  }
+}
+
+function iniciarEdicion(ev) {
+  ok_msg.value = ''
+  err_msg.value = ''
+  editando_codigo.value = ev.codigo_resena
+  form_edit.calificacion = Number(ev.calificacion)
+  form_edit.seguridad_percibida = Number(ev.seguridad_percibida)
+  form_edit.opinion = ev.opinion || ev.comentario || ''
+}
+
+async function guardarEdicion(codigo) {
+  ok_msg.value = ''
+  err_msg.value = ''
+  guardando_edit.value = true
+  try {
+    const resp = await updateEvaluacion(codigo, {
+      calificacion: Number(form_edit.calificacion),
+      seguridad_percibida: Number(form_edit.seguridad_percibida),
+      opinion: form_edit.opinion.trim(),
+    })
+    ok_msg.value = resp.mensaje
+    editando_codigo.value = null
+    await cargarMisEvaluaciones()
+  } catch (err) {
+    err_msg.value = err.message || 'No se pudo actualizar la evaluación.'
+  } finally {
+    guardando_edit.value = false
+  }
+}
+
+async function eliminar(ev) {
+  if (!window.confirm(`¿Eliminar tu reseña sobre "${ev.objetivo}"?`)) return
+  ok_msg.value = ''
+  err_msg.value = ''
+  try {
+    const resp = await deleteEvaluacion(ev.codigo_resena)
+    ok_msg.value = resp.mensaje
+    await cargarMisEvaluaciones()
+  } catch (err) {
+    err_msg.value = err.message || 'No se pudo eliminar la evaluación.'
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([cargarCatalogos(), cargarMisEvaluaciones()])
+})
 </script>
 
 <template>
   <FrameShell
     :rol_nombre="rol_actual"
     :rol_clave="clave_rol_actual"
-    pestana_activa="comunidad"
-    ceja_texto="OPINIÓN"
-    titulo_vista="Evalúa tu recorrido"
-    subtitulo_vista="Tu reseña ayuda a la comunidad."
+    pestana_activa="evaluacion"
+    ceja_texto="EXPERIENCIA DEL VISITANTE"
+    titulo_vista="Emitir Evaluación"
     @navegar="(destino) => emit('navegar', destino)"
-    @cambiar_rol="emit('cambiar_rol')"
     @cerrar_sesion="emit('cerrar_sesion')"
   >
-    <div style="margin-bottom: 16px;">
-      <button class="btn o" style="padding: 6px 14px; font-size: 12px;" @click="emit('navegar', 'comunidad')">
-        ← Volver a valoraciones
-      </button>
-    </div>
+    <div v-if="ok_msg" class="ban" style="margin-bottom: 14px;">{{ ok_msg }}</div>
+    <div v-if="err_msg" class="alerta_error">{{ err_msg }}</div>
 
-    <div class="ban">
-      ✓ Recorrido completado el 28/10/2026. Reseña habilitada.
-    </div>
+    <!-- Formulario de nueva evaluación -->
+    <form class="c" style="padding: 24px; margin-bottom: 24px;" @submit.prevent="publicarEvaluacion">
+      <h3 style="margin: 0 0 14px;">Comparte tu valoración</h3>
 
-    <div v-if="mensaje_notificacion_resena" class="ban" style="background: #eaf1fb; color: #0B54B8;">
-      {{ mensaje_notificacion_resena }}
-    </div>
+      <!-- Selector XOR Ruta vs Hito -->
+      <div class="row" style="gap: 10px; margin-bottom: 16px;">
+        <button
+          type="button"
+          class="act"
+          :class="{ tab_activa_btn: form.tipo === 'ruta' }"
+          @click="form.tipo = 'ruta'"
+        >
+          Evaluar una Ruta
+        </button>
+        <button
+          type="button"
+          class="act"
+          :class="{ tab_activa_btn: form.tipo === 'hito' }"
+          @click="form.tipo = 'hito'"
+        >
+          Evaluar un Hito Turístico
+        </button>
+      </div>
 
-    <div class="c" style="max-width: 760px;">
-      <h3>Ruta Colonial · Libertador, Distrito Capital</h3>
-      <form @submit.prevent="publicar_resena_boton">
-        <div class="f">
-          <div>
-            <label>Calificación general</label>
-            <div class="row">
-              <span
-                class="star"
-                style="cursor: pointer; user-select: none;"
-                @click="calificacion_estrellas = (calificacion_estrellas % 5) + 1"
-              >
-                {{ generar_estrellas_graficas(calificacion_estrellas) }}
-              </span>
-              <span style="font-weight: 700; color: #0B54B8;">({{ calificacion_estrellas }}/5)</span>
-            </div>
-          </div>
+      <div class="f">
+        <div v-if="form.tipo === 'ruta'" class="s2">
+          <label>Ruta recorrida *</label>
+          <select v-model="form.ruta_key" required>
+            <option
+              v-for="r in rutas"
+              :key="`${r.nombre_ruta}||${r.estado}||${r.municipio}`"
+              :value="`${r.nombre_ruta}||${r.estado}||${r.municipio}`"
+            >
+              {{ r.nombre_ruta }} — {{ r.estado }} / {{ r.municipio }}
+            </option>
+          </select>
+        </div>
+        <div v-else class="s2">
+          <label>Hito visitado *</label>
+          <select v-model="form.id_hito" required>
+            <option v-for="h in hitos" :key="h.id_hito" :value="h.id_hito">
+              {{ h.nombre }}
+            </option>
+          </select>
+        </div>
 
-          <div>
-            <label>Seguridad percibida</label>
-            <div class="row">
-              <span
-                class="star"
-                style="cursor: pointer; user-select: none;"
-                @click="seguridad_percibida_estrellas = (seguridad_percibida_estrellas % 5) + 1"
-              >
-                {{ generar_estrellas_graficas(seguridad_percibida_estrellas) }}
-              </span>
-              <span style="font-weight: 700; color: #0B54B8;">({{ seguridad_percibida_estrellas }}/5)</span>
-            </div>
-          </div>
-
-          <div class="s2">
-            <label>Tu opinión</label>
-            <textarea
-              v-model="opinion_comentario_texto"
-              rows="5"
-              placeholder="Cuéntanos cómo fue tu experiencia, los puntos destacados, accesibilidad o sugerencias…"
-              required
-            ></textarea>
+        <div>
+          <label>Calificación general (1 a 5 estrellas) *</label>
+          <div class="estrellas-row">
+            <button
+              v-for="n in 5"
+              :key="n"
+              type="button"
+              class="btn-estrella"
+              :class="{ activa: n <= form.calificacion }"
+              @click="form.calificacion = n"
+            >
+              ★
+            </button>
+            <span class="subtexto" style="margin-left: 6px;">{{ form.calificacion }} / 5</span>
           </div>
         </div>
 
-        <div class="row end">
-          <button type="submit" class="btn">Publicar reseña</button>
+        <div>
+          <label>Seguridad percibida (1 a 5) *</label>
+          <div class="estrellas-row">
+            <button
+              v-for="n in 5"
+              :key="n"
+              type="button"
+              class="btn-seguridad"
+              :class="{ activa: n <= form.seguridad_percibida }"
+              @click="form.seguridad_percibida = n"
+            >
+              {{ n }}
+            </button>
+          </div>
         </div>
-      </form>
+
+        <div class="s2">
+          <label>Tu opinión *</label>
+          <textarea
+            v-model="form.opinion"
+            rows="3"
+            placeholder="Cuéntanos cómo fue tu experiencia en el recorrido..."
+            minlength="3"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="row end" style="margin-top: 16px;">
+        <button type="submit" class="btn r" :disabled="enviando">
+          {{ enviando ? 'Publicando...' : 'Publicar evaluación' }}
+        </button>
+      </div>
+    </form>
+
+    <!-- Mis Evaluaciones -->
+    <div class="c" style="padding: 22px;">
+      <h3 style="margin: 0 0 14px;">Mis Evaluaciones</h3>
+
+      <p v-if="cargando" class="subtexto">Cargando tus evaluaciones...</p>
+      <p v-else-if="mis_evaluaciones.length === 0" class="subtexto">
+        Aún no has publicado evaluaciones.
+      </p>
+
+      <div v-else class="lista-resenas">
+        <div v-for="ev in mis_evaluaciones" :key="ev.codigo_resena" class="resena-card">
+          <template v-if="editando_codigo === ev.codigo_resena">
+            <div class="f">
+              <div>
+                <label>Calificación (1-5)</label>
+                <input v-model="form_edit.calificacion" type="number" min="1" max="5" required />
+              </div>
+              <div>
+                <label>Seguridad percibida (1-5)</label>
+                <input v-model="form_edit.seguridad_percibida" type="number" min="1" max="5" required />
+              </div>
+              <div class="s2">
+                <label>Opinión</label>
+                <textarea v-model="form_edit.opinion" rows="2" required />
+              </div>
+            </div>
+            <div class="row end" style="margin-top: 10px; gap: 8px;">
+              <button type="button" class="act" @click="editando_codigo = null">Cancelar</button>
+              <button type="button" class="btn r" :disabled="guardando_edit" @click="guardarEdicion(ev.codigo_resena)">
+                {{ guardando_edit ? 'Guardando...' : 'Guardar cambios' }}
+              </button>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="row" style="justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+              <div>
+                <span class="chip-mini azul">{{ ev.tipo === 'ruta' ? 'Ruta' : 'Hito' }}</span>
+                <strong style="margin-left: 8px;">{{ ev.objetivo }}</strong>
+                <div class="subtexto" style="margin-top: 4px;">
+                  {{ ev.fecha_emision }} · Calificación: <strong>{{ ev.calificacion }}/5 ★</strong> · Seguridad: <strong>{{ ev.seguridad_percibida }}/5</strong>
+                </div>
+              </div>
+              <div class="row" style="gap: 6px;">
+                <button type="button" class="act" style="padding: 4px 10px; font-size: 12px;" @click="iniciarEdicion(ev)">
+                  Editar
+                </button>
+                <button type="button" class="btn-danger-mini" @click="eliminar(ev)">
+                  Eliminar
+                </button>
+              </div>
+            </div>
+            <p style="margin: 10px 0 0; font-size: 14px; color: #3a2618;">{{ ev.opinion }}</p>
+          </template>
+        </div>
+      </div>
     </div>
   </FrameShell>
 </template>
+
+<style scoped>
+.tab_activa_btn {
+  border-color: #0B54B8 !important;
+  color: #0B54B8 !important;
+  font-weight: 700 !important;
+}
+.estrellas-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.btn-estrella {
+  background: transparent;
+  border: none;
+  font-size: 24px;
+  color: #d9cbb8;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.btn-estrella.activa {
+  color: #F7AA2B;
+}
+.btn-seguridad {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #d9cbb8;
+  background: #fff;
+  color: #4A240A;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-seguridad.activa {
+  background: #0B54B8;
+  color: #fff;
+  border-color: #0B54B8;
+}
+.lista-resenas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.resena-card {
+  border: 1px solid #efe7dc;
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: #fffdfa;
+}
+.chip-mini {
+  background: #f5efe6;
+  color: #4A240A;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.chip-mini.azul {
+  background: #eef4ff;
+  color: #0B54B8;
+}
+.subtexto {
+  font-size: 12px;
+  color: #8a6a52;
+}
+.btn-danger-mini {
+  background: #fff;
+  border: 1px solid #C70D0E;
+  color: #C70D0E;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-danger-mini:hover {
+  background: #C70D0E;
+  color: #fff;
+}
+.alerta_error {
+  background: #fdecec;
+  border: 1px solid #f5b5b5;
+  color: #9e1c1c;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+</style>

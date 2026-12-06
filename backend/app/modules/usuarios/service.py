@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
@@ -98,11 +98,15 @@ def _traducir_error_pg(exc: psycopg2.Error) -> HTTPException:
 
 
 def _serializar_fila(row: Dict[str, Any]) -> Dict[str, Any]:
-    """Convierte tipos Decimal y time a formatos JSON limpios."""
+    """Convierte tipos Decimal, date, datetime y time a formatos JSON limpios."""
     resultado: Dict[str, Any] = {}
     for k, v in row.items():
         if isinstance(v, Decimal):
             resultado[k] = float(v)
+        elif isinstance(v, datetime):
+            resultado[k] = v.isoformat()
+        elif isinstance(v, date):
+            resultado[k] = v.isoformat()
         elif isinstance(v, time):
             resultado[k] = v.strftime("%H:%M:%S")
         else:
@@ -720,4 +724,83 @@ def listar_guias_directorio(
         "total": total,
         "page": page,
         "page_size": page_size,
+    }
+
+
+def obtener_catalogos(conn) -> Dict[str, Any]:
+    """Devuelve listas ligeras de solo lectura para poblar selects del frontend."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    r.nombre AS nombre_ruta,
+                    r.nombre_estado_origen AS estado,
+                    r.nombre_municipio_origen AS municipio,
+                    CASE
+                        WHEN rf.nombre_ruta IS NOT NULL THEN 'fija'
+                        WHEN rd.nombre_ruta IS NOT NULL THEN 'dinamica'
+                        ELSE 'general'
+                    END AS tipo_ruta,
+                    r.duracion_estimada,
+                    COALESCE(
+                        ARRAY(
+                            SELECT ri.id_hito
+                            FROM ruta_incluye ri
+                            WHERE ri.nombre_ruta = r.nombre
+                              AND ri.nombre_estado_origen = r.nombre_estado_origen
+                              AND ri.nombre_municipio_origen = r.nombre_municipio_origen
+                              AND ri.id_hito IS NOT NULL
+                            ORDER BY ri.orden
+                        ),
+                        ARRAY[]::INTEGER[]
+                    ) AS hitos_ids
+                FROM ruta r
+                LEFT JOIN ruta_fija rf
+                    ON rf.nombre_ruta = r.nombre
+                   AND rf.nombre_estado_origen = r.nombre_estado_origen
+                   AND rf.nombre_municipio_origen = r.nombre_municipio_origen
+                LEFT JOIN ruta_dinamica rd
+                    ON rd.nombre_ruta = r.nombre
+                   AND rd.nombre_estado_origen = r.nombre_estado_origen
+                   AND rd.nombre_municipio_origen = r.nombre_municipio_origen
+                ORDER BY r.nombre, r.nombre_estado_origen;
+                """
+            )
+            rutas = [_serializar_fila(dict(r)) for r in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT id_hito, nombre, libre_acceso, hora_apertura, hora_cierre
+                FROM hito_turistico
+                ORDER BY nombre;
+                """
+            )
+            hitos = [_serializar_fila(dict(h)) for h in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT id_usuario, razon_social, categoria_comercial
+                FROM comercio
+                ORDER BY razon_social;
+                """
+            )
+            comercios = [_serializar_fila(dict(c)) for c in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT id_usuario, nombre, apellido
+                FROM guia
+                ORDER BY nombre, apellido;
+                """
+            )
+            guias = [_serializar_fila(dict(g)) for g in cur.fetchall()]
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    return {
+        "rutas": rutas,
+        "hitos": hitos,
+        "comercios": comercios,
+        "guias": guias,
     }
