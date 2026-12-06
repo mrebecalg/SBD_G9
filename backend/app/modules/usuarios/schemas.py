@@ -47,6 +47,8 @@ class GuiaRegistroRequest(BaseModel):
     rtn: str = Field(..., min_length=2, max_length=50)
     licencia: str = Field(..., min_length=2, max_length=50)
     contrasena: str = Field(..., min_length=6, max_length=255)
+    nombre: str = Field(..., min_length=1, max_length=80)
+    apellido: str = Field(..., min_length=1, max_length=80)
     acreditacion_oficial: str = Field(..., min_length=2, max_length=150)
     anios_trayectoria: int = Field(..., ge=0)
     tarifa_horaria: Decimal = Field(..., ge=0)

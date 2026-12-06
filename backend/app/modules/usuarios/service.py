@@ -154,13 +154,15 @@ def registrar_guia(conn, data: GuiaRegistroRequest) -> Dict[str, str]:
             cur.execute(
                 """
                 CALL sp_registrar_guia(
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                 );
                 """,
                 (
                     rtn,
                     licencia,
                     hashed,
+                    data.nombre.strip(),
+                    data.apellido.strip(),
                     data.acreditacion_oficial.strip(),
                     data.anios_trayectoria,
                     data.tarifa_horaria,
@@ -316,7 +318,7 @@ def obtener_perfil_completo(conn, id_usuario: str, rol: str) -> Dict[str, Any]:
         elif rol == "guia":
             cur.execute(
                 """
-                SELECT id_usuario, rtn, licencia, acreditacion_oficial,
+                SELECT id_usuario, rtn, licencia, nombre, apellido, acreditacion_oficial,
                        anios_trayectoria, tarifa_horaria, zona_asignada
                 FROM guia
                 WHERE id_usuario = %s;

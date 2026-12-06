@@ -20,6 +20,20 @@ const esta_autenticado = computed(() => Boolean(props.usuario_autenticado))
 const perfil = computed(() => props.usuario_autenticado?.perfil || {})
 const rol_usuario = computed(() => props.usuario_autenticado?.rol || '')
 
+const saludo_usuario = computed(() => {
+  const rol = rol_usuario.value
+  let nombreMostrar = ''
+  if (rol === 'visitante' || rol === 'guia') {
+    nombreMostrar = perfil.value.nombre || ''
+  } else if (rol === 'comercio') {
+    nombreMostrar = perfil.value.razon_social || ''
+  } else if (rol === 'institucion') {
+    nombreMostrar = perfil.value.denominacion_oficial || ''
+  }
+  const fallback = props.usuario_autenticado?.id_usuario || ''
+  return `Hola, ${nombreMostrar || fallback}`
+})
+
 const rol_seleccionado = ref('visitante')
 const mostrar_contrasena = ref(false)
 const enviando = ref(false)
@@ -53,6 +67,8 @@ const form_guia = reactive({
   rtn: '',
   licencia: '',
   contrasena: '',
+  nombre: '',
+  apellido: '',
   acreditacion_oficial: '',
   anios_trayectoria: 1,
   tarifa_horaria: 20,
@@ -122,6 +138,8 @@ async function registrarCuenta() {
         rtn: form_guia.rtn.trim(),
         licencia: form_guia.licencia.trim(),
         contrasena: form_guia.contrasena,
+        nombre: form_guia.nombre.trim(),
+        apellido: form_guia.apellido.trim(),
         acreditacion_oficial: form_guia.acreditacion_oficial.trim(),
         anios_trayectoria: Number(form_guia.anios_trayectoria),
         tarifa_horaria: Number(form_guia.tarifa_horaria),
@@ -167,10 +185,10 @@ async function registrarCuenta() {
     :rol_clave="esta_autenticado ? clave_rol_actual : rol_cfg.roleKey"
     :pestana_activa="esta_autenticado ? 'perfil' : 'registro'"
     :ceja_texto="esta_autenticado ? `MI PERFIL · ${rol_actual.toUpperCase()}` : 'ÚNETE A RUTASVENEZUELA'"
-    :titulo_vista="esta_autenticado ? 'Mi Perfil de Usuario' : `Crea tu cuenta de ${rol_cfg.nombre.toLowerCase()}`"
+    :titulo_vista="esta_autenticado ? saludo_usuario : `Crea tu cuenta de ${rol_cfg.nombre.toLowerCase()}`"
     :subtitulo_vista="
       esta_autenticado
-        ? 'Datos reales de tu cuenta cargados desde la base de datos.'
+        ? ''
         : 'Selecciona tu tipo de actor y completa tus datos para registrarte.'
     "
     @navegar="(destino) => emit('navegar', destino)"
@@ -231,6 +249,14 @@ async function registrarCuenta() {
 
       <!-- Perfil Guía -->
       <div v-else-if="rol_usuario === 'guia'" class="f">
+        <div>
+          <label>Nombre</label>
+          <input type="text" :value="perfil.nombre" readonly />
+        </div>
+        <div>
+          <label>Apellido</label>
+          <input type="text" :value="perfil.apellido" readonly />
+        </div>
         <div>
           <label>RTN</label>
           <input type="text" :value="perfil.rtn" readonly />
@@ -450,6 +476,14 @@ async function registrarCuenta() {
 
         <!-- FORM GUÍA -->
         <div v-else-if="rol_seleccionado === 'guia'" class="f">
+          <div>
+            <label>Nombre *</label>
+            <input v-model="form_guia.nombre" type="text" placeholder="Ej. Rafael" required />
+          </div>
+          <div>
+            <label>Apellido *</label>
+            <input v-model="form_guia.apellido" type="text" placeholder="Ej. Contreras" required />
+          </div>
           <div>
             <label>RTN *</label>
             <input v-model="form_guia.rtn" type="text" placeholder="Ej. RTN-3001" required />
