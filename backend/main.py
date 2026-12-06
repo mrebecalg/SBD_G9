@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.modules.usuarios.credenciales import router as credenciales_router
 from app.modules.usuarios.evaluaciones import router as evaluaciones_router
 from app.modules.usuarios.experiencias import router as experiencias_router
+from app.modules.usuarios.reportes import router as reportes_router
 from app.modules.usuarios.router import router as auth_router, usuarios_router
 
 app = FastAPI(title="Rutas Venezuela API - SBD_G9")
@@ -22,6 +23,7 @@ app.include_router(usuarios_router)
 app.include_router(experiencias_router)
 app.include_router(credenciales_router)
 app.include_router(evaluaciones_router)
+app.include_router(reportes_router)
 
 
 @app.get("/")

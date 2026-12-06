@@ -266,3 +266,8 @@ export async function deleteEvaluacion(codigoResena) {
     auth: true,
   })
 }
+
+// Reportes
+export async function getReportesModulo3(params = {}) {
+  return apiFetch(`/reportes/modulo3${buildQuery(params)}`, { method: 'GET', auth: true })
+}
