@@ -15,9 +15,23 @@ router = APIRouter(prefix="/api/credenciales", tags=["Credenciales Digitales"])
 TARIFA_BASE_RECINTO = Decimal("10.00")
 
 
+def ahora_sistema() -> datetime:
+    """Devuelve la fecha y hora local real del sistema donde corre FastAPI (sin UTC)."""
+    return datetime.now().replace(microsecond=0)
+
+
+def _normalizar_fecha_hora_local(valor: Optional[datetime]) -> datetime:
+    """Garantiza un timestamp local naive; si no llega, usa ahora_sistema()."""
+    if valor is None:
+        return ahora_sistema()
+    if valor.tzinfo is not None:
+        return valor.astimezone().replace(tzinfo=None, microsecond=0)
+    return valor.replace(microsecond=0)
+
+
 class CredencialCreateRequest(BaseModel):
-    fecha_visita: date
-    hora_visita: time
+    fecha_visita: Optional[date] = None
+    hora_visita: Optional[time] = None
     numero_beneficiarios: int = Field(..., ge=1)
     id_hito: int = Field(..., ge=1)
     id_expprom: Optional[int] = Field(default=None, ge=1)
@@ -166,7 +180,7 @@ def _cotizar_credencial_db(
                 detail="La experiencia promocional seleccionada no existe.",
             )
 
-        hoy = date.today()
+        hoy = ahora_sistema().date()
         if not (exp["fecha_activacion"] <= hoy <= exp["fecha_vencimiento"]):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -217,9 +231,74 @@ def _cotizar_credencial_db(
     }
 
 
+def _sql_autorizacion_validador(rol: str) -> str:
+    """Devuelve la condicion SQL que restringe a un guia o comercio a su zona/experiencias/canjes."""
+    if rol == "guia":
+        return (
+            "("
+            "BTRIM(h.nombre_municipio || ', ' || h.nombre_estado) = "
+            "(SELECT BTRIM(g_auth.zona_asignada) FROM guia g_auth WHERE g_auth.id_usuario = %s) "
+            "OR EXISTS ("
+            "  SELECT 1 FROM experiencia_promocional ep_auth "
+            "  JOIN experiencia_engloba_hito eh_auth ON eh_auth.id_expprom = ep_auth.id_expprom "
+            "  WHERE ep_auth.id_usuario_guia = %s AND eh_auth.id_hito = h.id_hito"
+            ") "
+            "OR c.id_usuario_validador = %s"
+            ")"
+        )
+    # comercio
+    return (
+        "("
+        "EXISTS ("
+        "  SELECT 1 FROM experiencia_promocional ep_auth "
+        "  JOIN experiencia_engloba_hito eh_auth ON eh_auth.id_expprom = ep_auth.id_expprom "
+        "  WHERE ep_auth.id_usuario_comercio = %s AND eh_auth.id_hito = h.id_hito"
+        ") "
+        "OR EXISTS ("
+        "  SELECT 1 FROM experiencia_promocional ep_auth "
+        "  WHERE ep_auth.id_usuario_comercio = %s "
+        "    AND ep_auth.nombre_estado_origen = h.nombre_estado "
+        "    AND ep_auth.nombre_municipio_origen = h.nombre_municipio"
+        ") "
+        "OR c.id_usuario_validador = %s"
+        ")"
+    )
+
+
+def _asegurar_validador_autorizado(cur, codigo: str, uid: str, rol: str) -> None:
+    """Si la credencial existe, valida que el guia/comercio este autorizado para su zona/hito."""
+    cur.execute(
+        """
+        SELECT c.codigo, c.id_hito
+        FROM credencial c
+        WHERE c.codigo = %s;
+        """,
+        (codigo,),
+    )
+    if not cur.fetchone():
+        return
+
+    cond_sql = _sql_autorizacion_validador(rol)
+    cur.execute(
+        f"""
+        SELECT 1
+        FROM credencial c
+        JOIN hito_turistico h ON h.id_hito = c.id_hito
+        WHERE c.codigo = %s
+          AND {cond_sql};
+        """,
+        (codigo, uid, uid, uid),
+    )
+    if not cur.fetchone():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No estás autorizado para validar credenciales fuera de tu zona o experiencias asignadas.",
+        )
+
+
 def _generar_codigo_credencial(cur) -> str:
     """Genera el siguiente codigo correlativo alfanumerico CRED<YYYY><000N> verificado contra credencial."""
-    prefijo = f"CRED{date.today().year}"
+    prefijo = f"CRED{ahora_sistema().year}"
     cur.execute(
         """
         SELECT COALESCE(
@@ -285,19 +364,15 @@ def listar_credenciales(
         condiciones.append("c.id_usuario_visitante = %s")
         params_where.append(uid)
     elif rol in ("guia", "comercio"):
-        if search and search.strip():
-            condiciones.append("(c.id_usuario_validador = %s OR c.codigo ILIKE %s)")
-            params_where.extend([uid, f"%{search.strip()}%"])
-        else:
-            condiciones.append("c.id_usuario_validador = %s")
-            params_where.append(uid)
+        condiciones.append(_sql_autorizacion_validador(rol))
+        params_where.extend([uid, uid, uid])
     # institucion: auditoria de solo lectura sobre todas las credenciales
 
     if estado and estado.strip():
         condiciones.append("c.estado = %s")
         params_where.append(estado.strip().lower())
 
-    if search and search.strip() and rol not in ("guia", "comercio"):
+    if search and search.strip():
         p = f"%{search.strip()}%"
         condiciones.append("(c.codigo ILIKE %s OR h.nombre ILIKE %s)")
         params_where.extend([p, p])
@@ -332,14 +407,30 @@ def listar_credenciales(
                     c.id_usuario_visitante,
                     (v.nombre || ' ' || v.apellido) AS nombre_visitante,
                     c.id_usuario_validador,
+                    CASE
+                        WHEN c.estado = 'canjeado' THEN COALESCE(vg.nombre || ' ' || vg.apellido, vc.razon_social)
+                        ELSE NULL
+                    END AS validado_por_nombre,
+                    CASE
+                        WHEN c.estado = 'canjeado' THEN
+                            CASE
+                                WHEN vg.id_usuario IS NOT NULL THEN 'guia'
+                                WHEN vc.id_usuario IS NOT NULL THEN 'comercio'
+                                ELSE NULL
+                            END
+                        ELSE NULL
+                    END AS validado_por_rol,
                     c.id_hito,
                     h.nombre AS nombre_hito,
+                    BTRIM(h.nombre_municipio || ', ' || h.nombre_estado) AS ubicacion_hito,
                     h.libre_acceso,
                     h.hora_apertura,
                     h.hora_cierre
                 FROM credencial c
                 JOIN hito_turistico h ON h.id_hito = c.id_hito
                 JOIN visitante v ON v.id_usuario = c.id_usuario_visitante
+                LEFT JOIN guia vg ON vg.id_usuario = c.id_usuario_validador
+                LEFT JOIN comercio vc ON vc.id_usuario = c.id_usuario_validador
                 {where_sql}
                 ORDER BY {order_col} {order_dir}, c.codigo ASC
                 LIMIT %s OFFSET %s;
@@ -370,7 +461,7 @@ def listar_hitos_reservables(
     - recintos pagados (libre_acceso = FALSE), o
     - hitos de libre acceso (libre_acceso = TRUE) con al menos una experiencia promocional vigente hoy.
     """
-    hoy = date.today()
+    hoy = ahora_sistema().date()
     filtros_extra: List[str] = []
     params_extra: List[Any] = []
     if estado and estado.strip():
@@ -436,7 +527,7 @@ def experiencias_vigentes_por_hito(
     _current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
     conn=Depends(get_db),
 ):
-    hoy = date.today()
+    hoy = ahora_sistema().date()
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -516,9 +607,32 @@ def emitir_credencial(
     conn=Depends(get_db),
 ):
     uid = current_user["id_usuario"]
+    ahora = ahora_sistema()
+    fecha_visita = payload.fecha_visita or ahora.date()
+    hora_visita = payload.hora_visita or ahora.time()
+
+    if fecha_visita < ahora.date():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La fecha de visita no puede ser anterior a la fecha actual del sistema.",
+        )
 
     try:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT libre_acceso, hora_apertura, hora_cierre FROM hito_turistico WHERE id_hito = %s;",
+                (payload.id_hito,),
+            )
+            hito_hor = cur.fetchone()
+            if hito_hor and hito_hor["hora_apertura"] is not None and hito_hor["hora_cierre"] is not None:
+                ap = hito_hor["hora_apertura"]
+                ci = hito_hor["hora_cierre"]
+                if hora_visita < ap or hora_visita >= ci:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"La hora de visita debe estar dentro del horario operativo del sitio ({ap.strftime('%H:%M')} a {ci.strftime('%H:%M')}).",
+                    )
+
             cotizacion = _cotizar_credencial_db(
                 cur,
                 id_hito=payload.id_hito,
@@ -542,8 +656,8 @@ def emitir_credencial(
                 """,
                 (
                     codigo,
-                    payload.fecha_visita,
-                    payload.hora_visita,
+                    fecha_visita,
+                    hora_visita,
                     Decimal(str(cotizacion["monto_total"])),
                     payload.numero_beneficiarios,
                     uid,
@@ -618,56 +732,146 @@ def cancelar_credencial(
 def verificar_credencial(
     codigo: str,
     fecha_hora: Optional[datetime] = Query(default=None),
-    _current_user: Dict[str, str] = Depends(require_roles(["guia", "comercio"])),
+    current_user: Dict[str, str] = Depends(require_roles(["guia", "comercio"])),
     conn=Depends(get_db),
 ):
+    cod_limpio = codigo.strip()
+    fecha_eval = _normalizar_fecha_hora_local(fecha_hora)
+
     try:
         with conn.cursor() as cur:
-            if fecha_hora is not None:
-                cur.execute(
-                    "SELECT * FROM fn_verificar_credencial(%s, %s);",
-                    (codigo.strip(), fecha_hora),
-                )
-            else:
-                cur.execute(
-                    "SELECT * FROM fn_verificar_credencial(%s);",
-                    (codigo.strip(),),
-                )
+            _asegurar_validador_autorizado(
+                cur,
+                codigo=cod_limpio,
+                uid=current_user["id_usuario"],
+                rol=current_user["rol"],
+            )
+
+            cur.execute(
+                "SELECT * FROM fn_verificar_credencial(%s, %s);",
+                (cod_limpio, fecha_eval),
+            )
             verificacion = cur.fetchone()
             resultado = _serializar_fila(dict(verificacion)) if verificacion else {}
 
-            promociones_map: Dict[int, Dict[str, Any]] = {}
-            id_hito = resultado.get("id_hito")
-            if id_hito is not None:
-                fecha_ref = fecha_hora.date() if fecha_hora else date.today()
+            resultado["fecha_hora_evaluada"] = fecha_eval.strftime("%Y-%m-%d %H:%M:%S")
+            resultado["estado"] = resultado.get("estado_actual")
+            resultado["validado_por_nombre"] = None
+            resultado["validado_por_rol"] = None
+            resultado["fecha_hora_canje"] = None
+            resultado["hora_apertura_hito"] = None
+            resultado["hora_cierre_hito"] = None
+            resultado["libre_acceso_hito"] = None
+            resultado["ubicacion_hito"] = None
+            resultado["horario_operativo"] = None
+            resultado["id_visitante"] = resultado.get("id_usuario_visitante")
+            resultado["nombre_visitante"] = None
+            resultado["cantidad_beneficiarios"] = resultado.get("numero_beneficiarios")
+            resultado["monto"] = None
+            resultado["experiencia_contratada"] = None
+
+            cur.execute(
+                """
+                SELECT
+                    c.codigo,
+                    c.estado,
+                    c.fecha_visita,
+                    c.hora_visita,
+                    c.numero_beneficiarios,
+                    c.monto,
+                    c.fecha_hora_canje,
+                    c.id_usuario_visitante,
+                    (v.nombre || ' ' || v.apellido) AS nombre_visitante,
+                    c.id_usuario_validador,
+                    CASE
+                        WHEN c.estado = 'canjeado' THEN COALESCE(vg.nombre || ' ' || vg.apellido, vc.razon_social)
+                        ELSE NULL
+                    END AS validado_por_nombre,
+                    CASE
+                        WHEN c.estado = 'canjeado' THEN
+                            CASE
+                                WHEN vg.id_usuario IS NOT NULL THEN 'guia'
+                                WHEN vc.id_usuario IS NOT NULL THEN 'comercio'
+                                ELSE NULL
+                            END
+                        ELSE NULL
+                    END AS validado_por_rol,
+                    h.id_hito,
+                    h.nombre AS nombre_hito,
+                    BTRIM(h.nombre_municipio || ', ' || h.nombre_estado) AS ubicacion_hito,
+                    h.libre_acceso,
+                    h.hora_apertura,
+                    h.hora_cierre
+                FROM credencial c
+                JOIN hito_turistico h ON h.id_hito = c.id_hito
+                JOIN visitante v ON v.id_usuario = c.id_usuario_visitante
+                LEFT JOIN guia vg ON vg.id_usuario = c.id_usuario_validador
+                LEFT JOIN comercio vc ON vc.id_usuario = c.id_usuario_validador
+                WHERE c.codigo = %s;
+                """,
+                (cod_limpio,),
+            )
+            ficha = cur.fetchone()
+            if ficha:
+                ficha_dict = _serializar_fila(dict(ficha))
+                resultado["estado"] = ficha_dict["estado"]
+                resultado["id_visitante"] = ficha_dict["id_usuario_visitante"]
+                resultado["nombre_visitante"] = ficha_dict["nombre_visitante"]
+                resultado["cantidad_beneficiarios"] = ficha_dict["numero_beneficiarios"]
+                resultado["monto"] = ficha_dict["monto"]
+                resultado["validado_por_nombre"] = ficha_dict["validado_por_nombre"]
+                resultado["validado_por_rol"] = ficha_dict["validado_por_rol"]
+                resultado["fecha_hora_canje"] = ficha_dict["fecha_hora_canje"]
+                resultado["ubicacion_hito"] = ficha_dict["ubicacion_hito"]
+                resultado["libre_acceso_hito"] = ficha_dict["libre_acceso"]
+                resultado["hora_apertura_hito"] = ficha_dict["hora_apertura"]
+                resultado["hora_cierre_hito"] = ficha_dict["hora_cierre"]
+
+                if ficha_dict["libre_acceso"]:
+                    resultado["horario_operativo"] = "Libre acceso"
+                elif ficha_dict["hora_apertura"] and ficha_dict["hora_cierre"]:
+                    resultado["horario_operativo"] = (
+                        f"{str(ficha_dict['hora_apertura'])[:5]} - {str(ficha_dict['hora_cierre'])[:5]}"
+                    )
+
+                benef = int(ficha["numero_beneficiarios"] or 1)
+                monto_dec = Decimal(str(ficha["monto"] or 0))
+                monto_unitario = (monto_dec / Decimal(benef)).quantize(Decimal("0.01"))
+                id_val_fila = ficha["id_usuario_validador"]
+
                 cur.execute(
                     """
-                    SELECT DISTINCT nombre_ruta, nombre_estado_origen, nombre_municipio_origen
-                    FROM ruta_incluye
-                    WHERE id_hito = %s;
+                    SELECT
+                        ep.id_expprom,
+                        ep.titulo,
+                        c.razon_social AS comercio,
+                        (g.nombre || ' ' || g.apellido) AS guia,
+                        fn_precio_neto_experiencia(ep.id_expprom) AS precio_neto,
+                        ep.porcentaje_descuento,
+                        ep.codigo_promocional
+                    FROM experiencia_engloba_hito eh
+                    JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
+                    JOIN comercio c ON c.id_usuario = ep.id_usuario_comercio
+                    JOIN guia g ON g.id_usuario = ep.id_usuario_guia
+                    WHERE eh.id_hito = %s
+                      AND fn_precio_neto_experiencia(ep.id_expprom) = %s
+                    ORDER BY
+                        CASE
+                            WHEN %s IS NOT NULL AND (ep.id_usuario_comercio = %s OR ep.id_usuario_guia = %s) THEN 0
+                            ELSE 1
+                        END,
+                        ep.id_expprom ASC
+                    LIMIT 1;
                     """,
-                    (id_hito,),
+                    (ficha["id_hito"], monto_unitario, id_val_fila, id_val_fila, id_val_fila),
                 )
-                rutas = cur.fetchall()
-                for r in rutas:
-                    cur.execute(
-                        "SELECT * FROM fn_promociones_vigentes_ruta(%s, %s, %s, %s);",
-                        (
-                            r["nombre_ruta"],
-                            r["nombre_estado_origen"],
-                            r["nombre_municipio_origen"],
-                            fecha_ref,
-                        ),
-                    )
-                    for promo in cur.fetchall():
-                        p_dict = _serializar_fila(dict(promo))
-                        p_dict["nombre_ruta"] = r["nombre_ruta"]
-                        promociones_map[p_dict["id_expprom"]] = p_dict
+                exp_row = cur.fetchone()
+                if exp_row:
+                    resultado["experiencia_contratada"] = _serializar_fila(dict(exp_row))
     except psycopg2.Error as exc:
         raise _traducir_error_pg(exc)
 
-    resultado["codigo"] = codigo.strip()
-    resultado["promociones_vigentes"] = list(promociones_map.values())
+    resultado["codigo"] = cod_limpio
     return resultado
 
 
@@ -678,29 +882,45 @@ def canjear_credencial(
     current_user: Dict[str, str] = Depends(require_roles(["guia", "comercio"])),
     conn=Depends(get_db),
 ):
+    cod_limpio = codigo.strip()
     uid_validador = current_user["id_usuario"]
-    fecha_canje = payload.fecha_hora_canje if payload else None
+    fecha_canje = _normalizar_fecha_hora_local(payload.fecha_hora_canje if payload else None)
 
     try:
         with conn.cursor() as cur:
-            if fecha_canje is not None:
-                cur.execute(
-                    "CALL sp_canjear_credencial(%s, %s, %s);",
-                    (codigo.strip(), uid_validador, fecha_canje),
-                )
-            else:
-                cur.execute(
-                    "CALL sp_canjear_credencial(%s, %s);",
-                    (codigo.strip(), uid_validador),
-                )
+            _asegurar_validador_autorizado(
+                cur,
+                codigo=cod_limpio,
+                uid=uid_validador,
+                rol=current_user["rol"],
+            )
+
+            cur.execute(
+                "CALL sp_canjear_credencial(%s, %s, %s);",
+                (cod_limpio, uid_validador, fecha_canje),
+            )
             cur.execute(
                 """
-                SELECT codigo, estado, fecha_visita, hora_visita,
-                       fecha_hora_canje, id_usuario_validador, id_hito
-                FROM credencial
-                WHERE codigo = %s;
+                SELECT
+                    c.codigo,
+                    c.estado,
+                    c.fecha_visita,
+                    c.hora_visita,
+                    c.fecha_hora_canje,
+                    c.id_usuario_validador,
+                    COALESCE(vg.nombre || ' ' || vg.apellido, vc.razon_social) AS validado_por_nombre,
+                    CASE
+                        WHEN vg.id_usuario IS NOT NULL THEN 'guia'
+                        WHEN vc.id_usuario IS NOT NULL THEN 'comercio'
+                        ELSE NULL
+                    END AS validado_por_rol,
+                    c.id_hito
+                FROM credencial c
+                LEFT JOIN guia vg ON vg.id_usuario = c.id_usuario_validador
+                LEFT JOIN comercio vc ON vc.id_usuario = c.id_usuario_validador
+                WHERE c.codigo = %s;
                 """,
-                (codigo.strip(),),
+                (cod_limpio,),
             )
             canjeada = cur.fetchone()
         conn.commit()

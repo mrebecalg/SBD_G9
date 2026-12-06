@@ -47,13 +47,29 @@ const cotizacion = ref(null)
 const cotizando = ref(false)
 const err_cotizacion = ref('')
 
+function pad2(n) {
+  return String(n).padStart(2, '0')
+}
+
+function getLocalDateString(d = new Date()) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+function getLocalTimeString(d = new Date()) {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+function getLocalDateTimeString(d = new Date()) {
+  return `${getLocalDateString(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+}
+
 // Formulario adquirir pase (solo visitante)
-const hoy = new Date().toISOString().slice(0, 10)
+const hoy = getLocalDateString()
 const form_emitir = reactive({
   id_hito: '',
   id_expprom: '',
   fecha_visita: hoy,
-  hora_visita: '10:00',
+  hora_visita: getLocalTimeString(),
   numero_beneficiarios: 1,
 })
 const emitiendo = ref(false)
@@ -257,7 +273,26 @@ async function sincronizarHitoConFiltros() {
   }
 }
 
+const hora_min_hito = computed(() =>
+  hito_seleccionado.value?.hora_apertura ? String(hito_seleccionado.value.hora_apertura).slice(0, 5) : ''
+)
+const hora_max_hito = computed(() =>
+  hito_seleccionado.value?.hora_cierre ? String(hito_seleccionado.value.hora_cierre).slice(0, 5) : ''
+)
+
+function ajustarHoraAlHito() {
+  const ap = hora_min_hito.value
+  const ci = hora_max_hito.value
+  if (!ap || !ci) return
+  const actual = (form_emitir.hora_visita || '').slice(0, 5)
+  if (!actual || actual < ap || actual >= ci) {
+    const horaPc = getLocalTimeString()
+    form_emitir.hora_visita = horaPc >= ap && horaPc < ci ? horaPc : ap
+  }
+}
+
 async function actualizarExperienciasDeHito() {
+  ajustarHoraAlHito()
   if (!es_visitante.value || !form_emitir.id_hito) {
     experiencias_hito.value = []
     form_emitir.id_expprom = ''
@@ -335,6 +370,15 @@ function iconoOrden(campo) {
 async function emitirNuevaCredencial() {
   ok_msg.value = ''
   err_msg.value = ''
+
+  if (hora_min_hito.value && hora_max_hito.value) {
+    const hSel = (form_emitir.hora_visita || '').slice(0, 5)
+    if (hSel < hora_min_hito.value || hSel >= hora_max_hito.value) {
+      err_msg.value = `La hora de visita debe estar dentro del horario operativo del sitio (${hora_min_hito.value} a ${hora_max_hito.value}).`
+      return
+    }
+  }
+
   emitiendo.value = true
   try {
     const payload = {
@@ -377,6 +421,13 @@ async function cancelar(codigo) {
 }
 
 // Acciones de validador (guía / comercio)
+async function verificarDesdeTabla(codigo) {
+  codigo_verificar.value = codigo
+  fecha_hora_verificar.value = ''
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+  await ejecutarVerificacion()
+}
+
 async function ejecutarVerificacion() {
   ok_msg.value = ''
   err_msg.value = ''
@@ -389,7 +440,9 @@ async function ejecutarVerificacion() {
 
   verificando.value = true
   try {
-    const fh = fecha_hora_verificar.value ? `${fecha_hora_verificar.value}:00` : null
+    const fh = fecha_hora_verificar.value
+      ? `${fecha_hora_verificar.value}:00`
+      : getLocalDateTimeString()
     resultado_verificacion.value = await verificarCredencial(cod, fh)
   } catch (err) {
     err_msg.value = err.message || 'Error al verificar la credencial.'
@@ -405,7 +458,9 @@ async function ejecutarCanje() {
   canjeando.value = true
   try {
     const cod = resultado_verificacion.value.codigo
-    const fh = fecha_hora_verificar.value ? `${fecha_hora_verificar.value}:00` : null
+    const fh = fecha_hora_verificar.value
+      ? `${fecha_hora_verificar.value}:00`
+      : getLocalDateTimeString()
     const resp = await canjearCredencial(cod, fh)
     ok_msg.value = resp.mensaje
     resultado_verificacion.value = await verificarCredencial(cod, fh)
@@ -532,7 +587,16 @@ onUnmounted(() => {
         </div>
         <div>
           <label>Hora de visita *</label>
-          <input v-model="form_emitir.hora_visita" type="time" required />
+          <input
+            v-model="form_emitir.hora_visita"
+            type="time"
+            :min="hora_min_hito || undefined"
+            :max="hora_max_hito || undefined"
+            required
+          />
+          <p v-if="hora_min_hito && hora_max_hito" class="subtexto" style="margin: 4px 0 0;">
+            Horario permitido para este sitio: {{ hora_min_hito }} - {{ hora_max_hito }}
+          </p>
         </div>
         <div>
           <label>Número de beneficiarios *</label>
@@ -578,6 +642,20 @@ onUnmounted(() => {
 
       <!-- Resultado de verificación -->
       <div v-if="resultado_verificacion" class="panel-resultado">
+        <div
+          v-if="resultado_verificacion.estado_actual === 'canjeado' && resultado_verificacion.validado_por_nombre"
+          class="aviso-ya-validado"
+        >
+          Este pase ya fue validado por
+          <strong>
+            {{ resultado_verificacion.validado_por_rol === 'guia' ? 'Guía' : 'Comercio' }}:
+            {{ resultado_verificacion.validado_por_nombre }}
+          </strong>
+          <span v-if="resultado_verificacion.fecha_hora_canje">
+            ({{ String(resultado_verificacion.fecha_hora_canje).replace('T', ' ').slice(0, 16) }})
+          </span>
+        </div>
+
         <div class="row" style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
           <div class="row" style="gap: 10px; align-items: center;">
             <span class="badge-estado" :class="resultado_verificacion.es_valida ? 'badge-canjeado' : 'badge-cancelado'">
@@ -587,6 +665,7 @@ onUnmounted(() => {
           </div>
 
           <button
+            v-if="resultado_verificacion.estado_actual !== 'canjeado'"
             type="button"
             class="btn r"
             :disabled="!resultado_verificacion.es_valida || canjeando"
@@ -596,24 +675,67 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <div v-if="resultado_verificacion.id_hito" class="resumen-grid">
-          <div><span class="subtexto">Hito:</span> <strong>{{ resultado_verificacion.nombre_hito }}</strong></div>
-          <div><span class="subtexto">Visitante:</span> <strong>{{ resultado_verificacion.id_usuario_visitante }}</strong></div>
-          <div><span class="subtexto">Beneficiarios:</span> <strong>{{ resultado_verificacion.numero_beneficiarios }}</strong></div>
-          <div><span class="subtexto">Programada:</span> <strong>{{ resultado_verificacion.fecha_visita }} · {{ String(resultado_verificacion.hora_visita || '').slice(0, 5) }}</strong></div>
+        <div v-if="resultado_verificacion.fecha_hora_evaluada" class="subtexto" style="margin-top: 8px;">
+          Evaluado con hora del sistema: <strong>{{ String(resultado_verificacion.fecha_hora_evaluada).slice(0, 16) }}</strong>
+          <span v-if="resultado_verificacion.libre_acceso_hito === false && resultado_verificacion.hora_apertura_hito">
+            · Horario operativo del hito: <strong>{{ String(resultado_verificacion.hora_apertura_hito).slice(0, 5) }} - {{ String(resultado_verificacion.hora_cierre_hito).slice(0, 5) }}</strong>
+          </span>
+          <span v-else-if="resultado_verificacion.libre_acceso_hito === true">
+            · Hito de libre acceso
+          </span>
         </div>
 
-        <div v-if="resultado_verificacion.promociones_vigentes && resultado_verificacion.promociones_vigentes.length" style="margin-top: 14px;">
-          <div class="eb">PROMOCIONES VIGENTES APLICABLES AL RECORRIDO</div>
-          <div class="promos-lista">
-            <div v-for="p in resultado_verificacion.promociones_vigentes" :key="p.id_expprom" class="promo-card">
-              <strong>{{ p.titulo }}</strong>
-              <span class="subtexto"> · {{ p.razon_social_comercio }} ({{ p.nombre_ruta }})</span>
-              <div class="subtexto">
-                Precio neto: <strong>$ {{ Number(p.precio_neto).toFixed(2) }}</strong> ({{ Number(p.porcentaje_descuento).toFixed(0) }}% desc.)
-                <span v-if="p.codigo_promocional"> · Código: <strong>{{ p.codigo_promocional }}</strong></span>
-              </div>
+        <div v-if="resultado_verificacion.id_hito" class="resumen-grid">
+          <div class="resumen-item">
+            <span class="subtexto">Código del pase</span>
+            <strong>{{ resultado_verificacion.codigo }}</strong>
+          </div>
+          <div class="resumen-item">
+            <span class="subtexto">Estado</span>
+            <strong style="text-transform: capitalize;">{{ resultado_verificacion.estado || resultado_verificacion.estado_actual }}</strong>
+          </div>
+          <div class="resumen-item">
+            <span class="subtexto">Hito y ubicación</span>
+            <strong>{{ resultado_verificacion.nombre_hito }}</strong>
+            <span v-if="resultado_verificacion.ubicacion_hito" class="subtexto">{{ resultado_verificacion.ubicacion_hito }}</span>
+          </div>
+          <div class="resumen-item">
+            <span class="subtexto">Visitante</span>
+            <strong>{{ resultado_verificacion.nombre_visitante || resultado_verificacion.id_visitante }}</strong>
+            <span class="subtexto">{{ resultado_verificacion.id_visitante || resultado_verificacion.id_usuario_visitante }}</span>
+          </div>
+          <div class="resumen-item">
+            <span class="subtexto">Fecha y hora programada</span>
+            <strong>{{ resultado_verificacion.fecha_visita }} · {{ String(resultado_verificacion.hora_visita || '').slice(0, 5) }}</strong>
+          </div>
+          <div class="resumen-item">
+            <span class="subtexto">Beneficiarios</span>
+            <strong>{{ resultado_verificacion.cantidad_beneficiarios ?? resultado_verificacion.numero_beneficiarios }}</strong>
+          </div>
+          <div class="resumen-item">
+            <span class="subtexto">Monto abonado</span>
+            <strong>$ {{ Number(resultado_verificacion.monto || 0).toFixed(2) }}</strong>
+          </div>
+        </div>
+
+        <div v-if="resultado_verificacion.id_hito" style="margin-top: 14px;">
+          <div class="eb">EXPERIENCIA CONTRATADA</div>
+          <div v-if="resultado_verificacion.experiencia_contratada" class="promo-card" style="margin-top: 8px;">
+            <strong>{{ resultado_verificacion.experiencia_contratada.titulo }}</strong>
+            <div class="subtexto" style="margin-top: 4px;">
+              Comercio: <strong>{{ resultado_verificacion.experiencia_contratada.comercio }}</strong> ·
+              Guía: <strong>{{ resultado_verificacion.experiencia_contratada.guia }}</strong>
             </div>
+            <div class="subtexto" style="margin-top: 4px;">
+              Precio neto: <strong>$ {{ Number(resultado_verificacion.experiencia_contratada.precio_neto).toFixed(2) }}</strong>
+              ({{ Number(resultado_verificacion.experiencia_contratada.porcentaje_descuento).toFixed(0) }}% desc.)
+              <span v-if="resultado_verificacion.experiencia_contratada.codigo_promocional">
+                · Código: <strong>{{ resultado_verificacion.experiencia_contratada.codigo_promocional }}</strong>
+              </span>
+            </div>
+          </div>
+          <div v-else class="promo-card" style="margin-top: 8px; color: #6b4e3d;">
+            Entrada estándar · Sin experiencia promocional
           </div>
         </div>
       </div>
@@ -661,16 +783,16 @@ onUnmounted(() => {
             <th class="ordenable" @click="ordenarPor('numero_beneficiarios')">Beneficiarios {{ iconoOrden('numero_beneficiarios') }}</th>
             <th class="ordenable" @click="ordenarPor('monto')">Monto {{ iconoOrden('monto') }}</th>
             <th class="ordenable" @click="ordenarPor('estado')">Estado {{ iconoOrden('estado') }}</th>
-            <th v-if="es_institucion">Validador / Canje</th>
-            <th v-if="es_visitante">Acción</th>
+            <th v-if="es_validador || es_institucion">Validado por</th>
+            <th v-if="es_visitante || es_validador">Acción</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="cargando">
-            <td :colspan="es_institucion ? 8 : 7" class="celda-centro">Cargando credenciales...</td>
+            <td :colspan="es_validador ? 9 : 8" class="celda-centro">Cargando credenciales...</td>
           </tr>
           <tr v-else-if="items.length === 0">
-            <td :colspan="es_institucion ? 8 : 7" class="celda-centro">No hay credenciales para mostrar.</td>
+            <td :colspan="es_validador ? 9 : 8" class="celda-centro">No hay credenciales para mostrar.</td>
           </tr>
           <tr v-for="cr in items" :key="cr.codigo">
             <td>
@@ -691,7 +813,10 @@ onUnmounted(() => {
               </button>
               <code v-else class="codigo-badge">{{ cr.codigo }}</code>
             </td>
-            <td>{{ cr.nombre_hito }}</td>
+            <td>
+              <strong>{{ cr.nombre_hito }}</strong>
+              <div v-if="cr.ubicacion_hito" class="subtexto">{{ cr.ubicacion_hito }}</div>
+            </td>
             <td v-if="!es_visitante">
               <strong>{{ cr.nombre_visitante }}</strong>
               <div class="subtexto">{{ cr.id_usuario_visitante }}</div>
@@ -705,9 +830,20 @@ onUnmounted(() => {
             <td>
               <span class="badge-estado" :class="claseEstado(cr.estado)">{{ cr.estado }}</span>
             </td>
-            <td v-if="es_institucion">
-              <div v-if="cr.id_usuario_validador">{{ cr.id_usuario_validador }}</div>
-              <div v-if="cr.fecha_hora_canje" class="subtexto">{{ String(cr.fecha_hora_canje).replace('T', ' ').slice(0, 16) }}</div>
+            <td v-if="es_validador || es_institucion">
+              <template v-if="cr.estado === 'canjeado' && cr.validado_por_nombre">
+                <span
+                  class="chip-validador"
+                  :class="cr.validado_por_rol === 'guia' ? 'chip-guia' : 'chip-comercio'"
+                  style="display: inline-block; padding: 3px 9px; font-size: 11px;"
+                >
+                  {{ cr.validado_por_rol === 'guia' ? 'Guía' : 'Comercio' }} · {{ cr.validado_por_nombre }}
+                </span>
+                <div v-if="cr.fecha_hora_canje" class="subtexto" style="margin-top: 3px;">
+                  {{ String(cr.fecha_hora_canje).replace('T', ' ').slice(0, 16) }}
+                </div>
+              </template>
+              <span v-else-if="cr.estado === 'emitido'" class="subtexto">Pendiente</span>
               <span v-else class="subtexto">—</span>
             </td>
             <td v-if="es_visitante">
@@ -718,6 +854,18 @@ onUnmounted(() => {
                 @click="cancelar(cr.codigo)"
               >
                 Cancelar
+              </button>
+              <span v-else class="subtexto">—</span>
+            </td>
+            <td v-if="es_validador">
+              <button
+                v-if="cr.estado === 'emitido'"
+                type="button"
+                class="act"
+                style="padding: 4px 10px; font-size: 12px;"
+                @click="verificarDesdeTabla(cr.codigo)"
+              >
+                Verificar
               </button>
               <span v-else class="subtexto">—</span>
             </td>
@@ -826,15 +974,21 @@ onUnmounted(() => {
 }
 .resumen-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
   margin-top: 12px;
   font-size: 13px;
 }
-@media (max-width: 760px) {
-  .resumen-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.resumen-item {
+  background: #fff;
+  border: 1px solid #efe7dc;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .promos-lista {
   display: flex;
@@ -1081,5 +1235,14 @@ onUnmounted(() => {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+.aviso-ya-validado {
+  background: #e6f6ec;
+  border: 1px solid #b6e3c6;
+  color: #166534;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-bottom: 12px;
 }
 </style>
