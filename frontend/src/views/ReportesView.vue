@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
-import { getReportesModulo3 } from '../services/api.js'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
+import { getMisInsignias, getReportesModulo3 } from '../services/api.js'
 
 defineProps({
   rol_actual: { type: String, default: 'Visitante' },
@@ -16,12 +18,136 @@ const filtros = reactive({
 })
 
 const reporte = ref(null)
+const insignias = ref(null)
 const cargando = ref(false)
 const err_msg = ref('')
 
 const rol = computed(() => reporte.value?.rol || '')
 const kpis = computed(() => reporte.value?.kpis || {})
 const tablas = computed(() => reporte.value?.tablas || {})
+
+// Tablas interactivas (búsqueda, ordenamiento y paginado) por sección de reporte
+const tabla_rep_cred = useDataTable(
+  computed(() => tablas.value.historial_credenciales || []),
+  {
+    searchFields: ['codigo', 'nombre_hito', 'fecha_visita', 'estado'],
+    sortAccessors: {
+      codigo: (r) => r.codigo,
+      nombre_hito: (r) => r.nombre_hito,
+      fecha_visita: (r) => `${r.fecha_visita || ''}T${String(r.hora_visita || '00:00').slice(0, 5)}`,
+      numero_beneficiarios: (r) => Number(r.numero_beneficiarios ?? 0),
+      monto: (r) => Number(r.monto ?? 0),
+      estado: (r) => r.estado,
+    },
+    initialSortKey: 'fecha_visita',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_eval = useDataTable(
+  computed(() => tablas.value.resumen_evaluaciones || []),
+  {
+    searchFields: ['codigo_resena', 'tipo', 'objetivo', 'opinion', 'fecha_emision'],
+    sortAccessors: {
+      fecha_emision: (r) => r.fecha_emision,
+      tipo: (r) => r.tipo,
+      objetivo: (r) => r.objetivo,
+      calificacion: (r) => Number(r.calificacion ?? 0),
+      seguridad_percibida: (r) => Number(r.seguridad_percibida ?? 0),
+    },
+    initialSortKey: 'fecha_emision',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_exp = useDataTable(
+  computed(() => tablas.value.desempeno_experiencias || []),
+  {
+    searchFields: ['titulo', 'nombre_ruta', 'fecha_activacion', 'fecha_vencimiento'],
+    sortAccessors: {
+      titulo: (r) => r.titulo,
+      nombre_ruta: (r) => r.nombre_ruta,
+      precio_neto: (r) => Number(r.precio_neto ?? 0),
+      cupos_disponibles_hoy: (r) => Number(r.cupos_disponibles_hoy ?? 0),
+      fecha_vencimiento: (r) => r.fecha_vencimiento,
+    },
+    initialSortKey: 'fecha_vencimiento',
+    initialSortDir: 'asc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_canjes = useDataTable(
+  computed(() => tablas.value.ultimos_canjes || []),
+  {
+    searchFields: ['codigo', 'nombre_hito', 'nombre_visitante', 'fecha_hora_canje'],
+    sortAccessors: {
+      codigo: (r) => r.codigo,
+      nombre_hito: (r) => r.nombre_hito,
+      nombre_visitante: (r) => r.nombre_visitante,
+      fecha_hora_canje: (r) => r.fecha_hora_canje,
+      numero_beneficiarios: (r) => Number(r.numero_beneficiarios ?? 0),
+      monto: (r) => Number(r.monto ?? 0),
+    },
+    initialSortKey: 'fecha_hora_canje',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_zonas = useDataTable(
+  computed(() => tablas.value.guias_por_zona || []),
+  {
+    searchFields: ['zona_asignada'],
+    sortAccessors: {
+      zona_asignada: (r) => r.zona_asignada,
+      total_guias: (r) => Number(r.total_guias ?? 0),
+      tarifa_promedio: (r) => Number(r.tarifa_promedio ?? 0),
+      trayectoria_promedio: (r) => Number(r.trayectoria_promedio ?? 0),
+    },
+    initialSortKey: 'total_guias',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_ranking = useDataTable(
+  computed(() => tablas.value.ranking_valorados || []),
+  {
+    searchFields: ['tipo', 'objetivo', 'ultima_evaluacion'],
+    sortAccessors: {
+      tipo: (r) => r.tipo,
+      objetivo: (r) => r.objetivo,
+      total_resenas: (r) => Number(r.total_resenas ?? 0),
+      promedio_calificacion: (r) => Number(r.promedio_calificacion ?? 0),
+      promedio_seguridad: (r) => Number(r.promedio_seguridad ?? 0),
+      ultima_evaluacion: (r) => r.ultima_evaluacion,
+    },
+    initialSortKey: 'promedio_calificacion',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_vigentes = useDataTable(
+  computed(() => tablas.value.experiencias_vigentes || []),
+  {
+    searchFields: ['titulo', 'comercio', 'nombre_ruta', 'fecha_vencimiento'],
+    sortAccessors: {
+      titulo: (r) => r.titulo,
+      comercio: (r) => r.comercio,
+      nombre_ruta: (r) => r.nombre_ruta,
+      precio_neto: (r) => Number(r.precio_neto ?? 0),
+      cupos_disponibles_hoy: (r) => Number(r.cupos_disponibles_hoy ?? 0),
+      fecha_vencimiento: (r) => r.fecha_vencimiento,
+    },
+    initialSortKey: 'fecha_vencimiento',
+    initialSortDir: 'asc',
+    initialPageSize: 5,
+  }
+)
 
 async function cargarReporte() {
   cargando.value = true
@@ -31,6 +157,15 @@ async function cargarReporte() {
       fecha_inicio: filtros.fecha_inicio,
       fecha_fin: filtros.fecha_fin,
     })
+    if (reporte.value?.rol === 'visitante') {
+      try {
+        insignias.value = await getMisInsignias()
+      } catch {
+        insignias.value = null
+      }
+    } else {
+      insignias.value = null
+    }
   } catch (err) {
     err_msg.value = err.message || 'No se pudieron cargar los reportes.'
   } finally {
@@ -68,7 +203,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Historial de Credenciales',
         ['Código', 'Hito', 'Fecha', 'Hora', 'Beneficiarios', 'Monto', 'Estado'],
-        (tablas.value.historial_credenciales || []).map((c) => [
+        tabla_rep_cred.sortedRows.value.map((c) => [
           c.codigo,
           c.nombre_hito,
           c.fecha_visita,
@@ -83,7 +218,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Resumen de Evaluaciones',
         ['Código', 'Tipo', 'Objetivo', 'Calificación', 'Seguridad', 'Fecha', 'Opinión'],
-        (tablas.value.resumen_evaluaciones || []).map((e) => [
+        tabla_rep_eval.sortedRows.value.map((e) => [
           e.codigo_resena,
           e.tipo,
           e.objetivo,
@@ -99,7 +234,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Desempeño de Experiencias Promocionales',
         ['Título', 'Ruta', 'Precio Neto', 'Cupo Máximo', 'Cupos Disponibles Hoy', 'Vencimiento'],
-        (tablas.value.desempeno_experiencias || []).map((e) => [
+        tabla_rep_exp.sortedRows.value.map((e) => [
           e.titulo,
           e.nombre_ruta,
           Number(e.precio_neto).toFixed(2),
@@ -113,7 +248,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Últimos Canjes Validados',
         ['Código', 'Hito', 'Visitante', 'Fecha de Canje', 'Beneficiarios', 'Monto'],
-        (tablas.value.ultimos_canjes || []).map((c) => [
+        tabla_rep_canjes.sortedRows.value.map((c) => [
           c.codigo,
           c.nombre_hito,
           c.nombre_visitante,
@@ -128,7 +263,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Distribución de Guías Certificados por Zona',
         ['Zona Asignada', 'Total Guías', 'Tarifa Promedio ($)', 'Trayectoria Promedio (años)'],
-        (tablas.value.guias_por_zona || []).map((g) => [
+        tabla_rep_zonas.sortedRows.value.map((g) => [
           g.zona_asignada,
           g.total_guias,
           Number(g.tarifa_promedio).toFixed(2),
@@ -140,7 +275,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Ranking de Rutas e Hitos Mejor Valorados',
         ['Tipo', 'Objetivo', 'Reseñas Verificadas', 'Promedio Estrellas', 'Promedio Seguridad', 'Última Evaluación'],
-        (tablas.value.ranking_valorados || []).map((r) => [
+        tabla_rep_ranking.sortedRows.value.map((r) => [
           r.tipo,
           r.objetivo,
           r.total_resenas,
@@ -154,7 +289,7 @@ function exportarCsv() {
       construirSeccionCsv(
         'Experiencias Vigentes y Ocupación de Cupos',
         ['Título', 'Comercio', 'Ruta', 'Precio Neto ($)', 'Cupo Máximo', 'Cupos Disponibles Hoy', 'Vencimiento'],
-        (tablas.value.experiencias_vigentes || []).map((e) => [
+        tabla_rep_vigentes.sortedRows.value.map((e) => [
           e.titulo,
           e.comercio,
           e.nombre_ruta,
@@ -232,6 +367,34 @@ onMounted(cargarReporte)
     <template v-else-if="reporte">
       <!-- ==================== VISITANTE ==================== -->
       <template v-if="rol === 'visitante'">
+        <div v-if="insignias" class="c insignia-resumen-card">
+          <div class="insignia-resumen-izq">
+            <div class="insignia-resumen-medalla" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="6" />
+                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+              </svg>
+            </div>
+            <div>
+              <div class="insignia-resumen-ceja">TÍTULO HONORÍFICO</div>
+              <div class="insignia-resumen-titulo">{{ insignias.titulo_honorifico }}</div>
+            </div>
+          </div>
+          <div class="insignia-resumen-der">
+            <span class="insignia-resumen-conteo">
+              {{ insignias.insignias_desbloqueadas }} de {{ insignias.total_insignias }} insignias obtenidas
+            </span>
+            <button
+              type="button"
+              class="act no-print"
+              style="padding: 6px 12px; font-size: 12px;"
+              @click="emit('navegar', 'perfil')"
+            >
+              Ver mis insignias →
+            </button>
+          </div>
+        </div>
+
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Credenciales emitidas</div>
@@ -252,23 +415,31 @@ onMounted(cargarReporte)
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Historial reciente de credenciales</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Historial reciente de credenciales</h3>
+            <input
+              v-model="tabla_rep_cred.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por código, hito o estado..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Código</th>
-                <th>Hito</th>
-                <th>Fecha y hora</th>
-                <th>Beneficiarios</th>
-                <th>Monto</th>
-                <th>Estado</th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('codigo')">Código <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('codigo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('nombre_hito')">Hito <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('nombre_hito') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('fecha_visita')">Fecha y hora <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('fecha_visita') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('numero_beneficiarios')">Beneficiarios <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('numero_beneficiarios') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('monto')">Monto <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('monto') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('estado')">Estado <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('estado') }}</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!tablas.historial_credenciales?.length">
+              <tr v-if="!tabla_rep_cred.paginatedRows.value.length">
                 <td colspan="6" class="celda-centro">Sin credenciales registradas en el período.</td>
               </tr>
-              <tr v-for="c in tablas.historial_credenciales || []" :key="c.codigo">
+              <tr v-for="c in tabla_rep_cred.paginatedRows.value" :key="c.codigo">
                 <td><code class="codigo-badge">{{ c.codigo }}</code></td>
                 <td>{{ c.nombre_hito }}</td>
                 <td>{{ c.fecha_visita }} · {{ String(c.hora_visita || '').slice(0, 5) }}</td>
@@ -278,26 +449,44 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_cred.page.value"
+            :page-size="tabla_rep_cred.pageSize.value"
+            :total-items="tabla_rep_cred.totalItems.value"
+            :total-pages="tabla_rep_cred.totalPages.value"
+            :start-item="tabla_rep_cred.startItem.value"
+            :end-item="tabla_rep_cred.endItem.value"
+            @update:page="(p) => (tabla_rep_cred.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_cred.pageSize.value = s)"
+          />
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Resumen de mis evaluaciones</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Resumen de mis evaluaciones</h3>
+            <input
+              v-model="tabla_rep_eval.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por ruta, hito u opinión..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Fecha</th>
-                <th>Tipo</th>
-                <th>Objetivo</th>
-                <th>Calificación</th>
-                <th>Seguridad</th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('fecha_emision')">Fecha <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('fecha_emision') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('tipo')">Tipo <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('tipo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('objetivo')">Objetivo <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('objetivo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('calificacion')">Calificación <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('calificacion') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('seguridad_percibida')">Seguridad <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('seguridad_percibida') }}</span></th>
                 <th>Opinión</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!tablas.resumen_evaluaciones?.length">
+              <tr v-if="!tabla_rep_eval.paginatedRows.value.length">
                 <td colspan="6" class="celda-centro">Sin evaluaciones registradas en el período.</td>
               </tr>
-              <tr v-for="e in tablas.resumen_evaluaciones || []" :key="e.codigo_resena">
+              <tr v-for="e in tabla_rep_eval.paginatedRows.value" :key="e.codigo_resena">
                 <td style="white-space: nowrap;">{{ e.fecha_emision }}</td>
                 <td><span class="chip-mini azul">{{ e.tipo }}</span></td>
                 <td><strong>{{ e.objetivo }}</strong></td>
@@ -307,6 +496,16 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_eval.page.value"
+            :page-size="tabla_rep_eval.pageSize.value"
+            :total-items="tabla_rep_eval.totalItems.value"
+            :total-pages="tabla_rep_eval.totalPages.value"
+            :start-item="tabla_rep_eval.startItem.value"
+            :end-item="tabla_rep_eval.endItem.value"
+            @update:page="(p) => (tabla_rep_eval.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_eval.pageSize.value = s)"
+          />
         </div>
       </template>
 
@@ -332,22 +531,30 @@ onMounted(cargarReporte)
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Desempeño de experiencias promocionales</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Desempeño de experiencias promocionales</h3>
+            <input
+              v-model="tabla_rep_exp.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por título o ruta..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Experiencia</th>
-                <th>Ruta</th>
-                <th>Precio neto</th>
-                <th>Cupos hoy / Máx.</th>
-                <th>Vigencia</th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('titulo')">Experiencia <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('titulo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('nombre_ruta')">Ruta <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('nombre_ruta') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('precio_neto')">Precio neto <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('precio_neto') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('cupos_disponibles_hoy')">Cupos hoy / Máx. <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('cupos_disponibles_hoy') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('fecha_vencimiento')">Vigencia <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('fecha_vencimiento') }}</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!tablas.desempeno_experiencias?.length">
+              <tr v-if="!tabla_rep_exp.paginatedRows.value.length">
                 <td colspan="5" class="celda-centro">No tienes experiencias registradas en el período.</td>
               </tr>
-              <tr v-for="e in tablas.desempeno_experiencias || []" :key="e.id_expprom">
+              <tr v-for="e in tabla_rep_exp.paginatedRows.value" :key="e.id_expprom">
                 <td><strong>{{ e.titulo }}</strong></td>
                 <td>{{ e.nombre_ruta }}</td>
                 <td><strong style="color: #0B54B8;">$ {{ Number(e.precio_neto).toFixed(2) }}</strong></td>
@@ -356,26 +563,44 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_exp.page.value"
+            :page-size="tabla_rep_exp.pageSize.value"
+            :total-items="tabla_rep_exp.totalItems.value"
+            :total-pages="tabla_rep_exp.totalPages.value"
+            :start-item="tabla_rep_exp.startItem.value"
+            :end-item="tabla_rep_exp.endItem.value"
+            @update:page="(p) => (tabla_rep_exp.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_exp.pageSize.value = s)"
+          />
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Últimos canjes validados</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Últimos canjes validados</h3>
+            <input
+              v-model="tabla_rep_canjes.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por código, hito o visitante..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Código</th>
-                <th>Hito</th>
-                <th>Visitante</th>
-                <th>Fecha de canje</th>
-                <th>Beneficiarios</th>
-                <th>Monto</th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('codigo')">Código <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('codigo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('nombre_hito')">Hito <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('nombre_hito') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('nombre_visitante')">Visitante <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('nombre_visitante') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('fecha_hora_canje')">Fecha de canje <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('fecha_hora_canje') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('numero_beneficiarios')">Beneficiarios <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('numero_beneficiarios') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('monto')">Monto <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('monto') }}</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!tablas.ultimos_canjes?.length">
+              <tr v-if="!tabla_rep_canjes.paginatedRows.value.length">
                 <td colspan="6" class="celda-centro">No hay canjes validados en el período.</td>
               </tr>
-              <tr v-for="c in tablas.ultimos_canjes || []" :key="c.codigo">
+              <tr v-for="c in tabla_rep_canjes.paginatedRows.value" :key="c.codigo">
                 <td><code class="codigo-badge">{{ c.codigo }}</code></td>
                 <td>{{ c.nombre_hito }}</td>
                 <td>{{ c.nombre_visitante }}</td>
@@ -385,6 +610,16 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_canjes.page.value"
+            :page-size="tabla_rep_canjes.pageSize.value"
+            :total-items="tabla_rep_canjes.totalItems.value"
+            :total-pages="tabla_rep_canjes.totalPages.value"
+            :start-item="tabla_rep_canjes.startItem.value"
+            :end-item="tabla_rep_canjes.endItem.value"
+            @update:page="(p) => (tabla_rep_canjes.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_canjes.pageSize.value = s)"
+          />
         </div>
       </template>
 
@@ -426,18 +661,29 @@ onMounted(cargarReporte)
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Distribución de guías certificados por zona</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Distribución de guías certificados por zona</h3>
+            <input
+              v-model="tabla_rep_zonas.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar zona..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Zona asignada</th>
-                <th>Guías registrados</th>
-                <th>Tarifa horaria promedio</th>
-                <th>Trayectoria promedio</th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('zona_asignada')">Zona asignada <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('zona_asignada') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('total_guias')">Guías registrados <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('total_guias') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('tarifa_promedio')">Tarifa horaria promedio <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('tarifa_promedio') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('trayectoria_promedio')">Trayectoria promedio <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('trayectoria_promedio') }}</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="g in tablas.guias_por_zona || []" :key="g.zona_asignada">
+              <tr v-if="!tabla_rep_zonas.paginatedRows.value.length">
+                <td colspan="4" class="celda-centro">Sin zonas registradas.</td>
+              </tr>
+              <tr v-for="g in tabla_rep_zonas.paginatedRows.value" :key="g.zona_asignada">
                 <td><strong>{{ g.zona_asignada }}</strong></td>
                 <td>{{ g.total_guias }}</td>
                 <td>$ {{ Number(g.tarifa_promedio).toFixed(2) }}</td>
@@ -445,26 +691,44 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_zonas.page.value"
+            :page-size="tabla_rep_zonas.pageSize.value"
+            :total-items="tabla_rep_zonas.totalItems.value"
+            :total-pages="tabla_rep_zonas.totalPages.value"
+            :start-item="tabla_rep_zonas.startItem.value"
+            :end-item="tabla_rep_zonas.endItem.value"
+            @update:page="(p) => (tabla_rep_zonas.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_zonas.pageSize.value = s)"
+          />
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Ranking de rutas e hitos mejor valorados</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Ranking de rutas e hitos mejor valorados</h3>
+            <input
+              v-model="tabla_rep_ranking.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar ruta, hito o tipo..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Tipo</th>
-                <th>Objetivo</th>
-                <th>Reseñas verificadas</th>
-                <th>Calificación promedio</th>
-                <th>Seguridad promedio</th>
-                <th>Última evaluación</th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('tipo')">Tipo <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('tipo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('objetivo')">Objetivo <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('objetivo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('total_resenas')">Reseñas verificadas <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('total_resenas') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('promedio_calificacion')">Calificación promedio <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('promedio_calificacion') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('promedio_seguridad')">Seguridad promedio <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('promedio_seguridad') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('ultima_evaluacion')">Última evaluación <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('ultima_evaluacion') }}</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!tablas.ranking_valorados?.length">
+              <tr v-if="!tabla_rep_ranking.paginatedRows.value.length">
                 <td colspan="6" class="celda-centro">Sin evaluaciones verificadas en el período.</td>
               </tr>
-              <tr v-for="r in tablas.ranking_valorados || []" :key="`${r.tipo}-${r.objetivo}`">
+              <tr v-for="r in tabla_rep_ranking.paginatedRows.value" :key="`${r.tipo}-${r.objetivo}`">
                 <td><span class="chip-mini azul">{{ r.tipo }}</span></td>
                 <td><strong>{{ r.objetivo }}</strong></td>
                 <td>{{ r.total_resenas }}</td>
@@ -474,26 +738,44 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_ranking.page.value"
+            :page-size="tabla_rep_ranking.pageSize.value"
+            :total-items="tabla_rep_ranking.totalItems.value"
+            :total-pages="tabla_rep_ranking.totalPages.value"
+            :start-item="tabla_rep_ranking.startItem.value"
+            :end-item="tabla_rep_ranking.endItem.value"
+            @update:page="(p) => (tabla_rep_ranking.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_ranking.pageSize.value = s)"
+          />
         </div>
 
         <div class="c tabla-bloque">
-          <h3 class="titulo-tabla">Experiencias promocionales vigentes y ocupación de cupos</h3>
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Experiencias promocionales vigentes y ocupación de cupos</h3>
+            <input
+              v-model="tabla_rep_vigentes.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar experiencia, comercio o ruta..."
+            />
+          </div>
           <table class="tabla-datos">
             <thead>
               <tr>
-                <th>Experiencia</th>
-                <th>Comercio aliado</th>
-                <th>Ruta</th>
-                <th>Precio neto</th>
-                <th>Cupos disponibles hoy</th>
-                <th>Vencimiento</th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('titulo')">Experiencia <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('titulo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('comercio')">Comercio aliado <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('comercio') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('nombre_ruta')">Ruta <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('nombre_ruta') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('precio_neto')">Precio neto <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('precio_neto') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('cupos_disponibles_hoy')">Cupos disponibles hoy <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('cupos_disponibles_hoy') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('fecha_vencimiento')">Vencimiento <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('fecha_vencimiento') }}</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!tablas.experiencias_vigentes?.length">
+              <tr v-if="!tabla_rep_vigentes.paginatedRows.value.length">
                 <td colspan="6" class="celda-centro">No hay experiencias vigentes hoy.</td>
               </tr>
-              <tr v-for="e in tablas.experiencias_vigentes || []" :key="e.id_expprom">
+              <tr v-for="e in tabla_rep_vigentes.paginatedRows.value" :key="e.id_expprom">
                 <td><strong>{{ e.titulo }}</strong></td>
                 <td>{{ e.comercio }}</td>
                 <td>{{ e.nombre_ruta }}</td>
@@ -503,6 +785,16 @@ onMounted(cargarReporte)
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_vigentes.page.value"
+            :page-size="tabla_rep_vigentes.pageSize.value"
+            :total-items="tabla_rep_vigentes.totalItems.value"
+            :total-pages="tabla_rep_vigentes.totalPages.value"
+            :start-item="tabla_rep_vigentes.startItem.value"
+            :end-item="tabla_rep_vigentes.endItem.value"
+            @update:page="(p) => (tabla_rep_vigentes.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_vigentes.pageSize.value = s)"
+          />
         </div>
       </template>
     </template>
@@ -565,11 +857,36 @@ onMounted(cargarReporte)
   overflow-x: auto;
   margin-bottom: 20px;
 }
-.titulo-tabla {
-  margin: 0;
-  padding: 14px 16px;
-  font-size: 16px;
+.tabla-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
   border-bottom: 1px solid #efe7dc;
+}
+.titulo-tabla-inline {
+  margin: 0;
+  font-size: 16px;
+}
+.tabla-search {
+  width: 260px !important;
+  max-width: 100%;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+}
+.tabla-datos th.ordenable {
+  cursor: pointer;
+  user-select: none;
+}
+.tabla-datos th.ordenable:hover {
+  background: #f2e8da;
+}
+.sort-ind {
+  font-size: 11px;
+  color: #8a6a52;
+  margin-left: 3px;
 }
 .tabla-datos {
   width: 100%;
@@ -622,6 +939,61 @@ onMounted(cargarReporte)
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 14px;
+}
+.insignia-resumen-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, #f3f8ff 0%, #fffaf0 100%);
+  border: 1.5px solid #d5e4ff;
+  border-left: 5px solid #0B54B8;
+}
+.insignia-resumen-izq {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.insignia-resumen-medalla {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #0B54B8;
+  color: #F7AA2B;
+  border: 2px solid #F7AA2B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.insignia-resumen-ceja {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #6b7f9e;
+}
+.insignia-resumen-titulo {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0B54B8;
+}
+.insignia-resumen-der {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.insignia-resumen-conteo {
+  background: #fff3d6;
+  color: #8a5300;
+  border: 1px solid #F7AA2B;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 800;
 }
 @media print {
   .no-print {

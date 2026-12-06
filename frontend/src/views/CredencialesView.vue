@@ -2,6 +2,8 @@
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
 import {
   cancelarCredencial,
   canjearCredencial,
@@ -108,18 +110,48 @@ const verificando = ref(false)
 const canjeando = ref(false)
 const resultado_verificacion = ref(null)
 
-// Tabla paginada y ordenable
+// Tabla paginada, buscable y ordenable
 const filtros = reactive({
   estado: '',
-  search: '',
 })
-const sort_by = ref('fecha_visita')
-const sort_dir = ref('desc')
-const page = ref(1)
-const page_size = ref(8)
 const items = ref([])
-const total = ref(0)
 const cargando = ref(false)
+
+const credenciales_filtradas = computed(() => {
+  if (!filtros.estado) return items.value
+  return items.value.filter((cr) => cr.estado === filtros.estado)
+})
+
+const tabla_cred = useDataTable(credenciales_filtradas, {
+  searchFields: [
+    'codigo',
+    'nombre_hito',
+    'ubicacion_hito',
+    'nombre_visitante',
+    'id_usuario_visitante',
+    'validado_por_nombre',
+    'estado',
+  ],
+  sortAccessors: {
+    codigo: (r) => r.codigo,
+    nombre_hito: (r) => r.nombre_hito,
+    nombre_visitante: (r) => r.nombre_visitante || r.id_usuario_visitante,
+    fecha_visita: (r) => `${r.fecha_visita || ''}T${String(r.hora_visita || '00:00').slice(0, 5)}`,
+    numero_beneficiarios: (r) => Number(r.numero_beneficiarios ?? 0),
+    monto: (r) => Number(r.monto ?? 0),
+    estado: (r) => r.estado,
+  },
+  initialSortKey: 'fecha_visita',
+  initialSortDir: 'desc',
+  initialPageSize: 5,
+})
+
+watch(
+  () => filtros.estado,
+  () => {
+    tabla_cred.page.value = 1
+  }
+)
 
 const ok_msg = ref('')
 const err_msg = ref('')
@@ -210,22 +242,15 @@ function manejarTeclaEscape(ev) {
   }
 }
 
-const total_paginas = computed(() => Math.max(1, Math.ceil(total.value / page_size.value)))
-
 async function cargarCredenciales() {
   cargando.value = true
   err_msg.value = ''
   try {
     const resp = await getCredenciales({
-      estado: filtros.estado,
-      search: filtros.search,
-      page: page.value,
-      page_size: page_size.value,
-      sort_by: sort_by.value,
-      sort_dir: sort_dir.value,
+      page: 1,
+      page_size: 50,
     })
     items.value = resp.items || []
-    total.value = resp.total ?? 0
   } catch (err) {
     err_msg.value = err.message || 'No se pudieron cargar las credenciales.'
   } finally {
@@ -350,20 +375,10 @@ watch(
   }
 )
 
-function ordenarPor(campo) {
-  if (sort_by.value === campo) {
-    sort_dir.value = sort_dir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    sort_by.value = campo
-    sort_dir.value = 'asc'
-  }
-  page.value = 1
-  cargarCredenciales()
-}
-
-function iconoOrden(campo) {
-  if (sort_by.value !== campo) return '⇅'
-  return sort_dir.value === 'asc' ? '↑' : '↓'
+function limpiarFiltrosTabla() {
+  filtros.estado = ''
+  tabla_cred.searchQuery.value = ''
+  tabla_cred.page.value = 1
 }
 
 // Acciones de visitante
@@ -398,7 +413,7 @@ async function emitirNuevaCredencial() {
       nombre_hito: hito_seleccionado.value?.nombre || '',
     }
     ok_msg.value = `Pase adquirido con éxito. Tu código de acceso es: ${codigoGenerado}`
-    page.value = 1
+    tabla_cred.page.value = 1
     await cargarCredenciales()
   } catch (err) {
     err_msg.value = err.message || 'No se pudo emitir la credencial.'
@@ -742,15 +757,19 @@ onUnmounted(() => {
     </div>
 
     <!-- FILTROS DE TABLA -->
-    <form class="c" style="padding: 16px; margin-bottom: 16px;" @submit.prevent="page = 1; cargarCredenciales()">
+    <div class="c" style="padding: 16px; margin-bottom: 16px;">
       <div class="filtros-grid">
         <div>
-          <label>Buscar por código{{ es_validador ? '' : ' o hito' }}</label>
-          <input v-model="filtros.search" type="text" placeholder="Ej. CRED20260001" />
+          <label>Búsqueda rápida</label>
+          <input
+            v-model="tabla_cred.searchQuery.value"
+            type="text"
+            placeholder="Código, hito, ubicación, visitante o validador..."
+          />
         </div>
         <div>
           <label>Estado</label>
-          <select v-model="filtros.estado" @change="page = 1; cargarCredenciales()">
+          <select v-model="filtros.estado">
             <option value="">Todos</option>
             <option value="emitido">Emitido</option>
             <option value="canjeado">Canjeado</option>
@@ -759,30 +778,40 @@ onUnmounted(() => {
           </select>
         </div>
         <div style="display: flex; align-items: flex-end; gap: 8px;">
-          <button type="submit" class="btn r" :disabled="cargando">Filtrar</button>
-          <button
-            type="button"
-            class="act"
-            @click="filtros.estado = ''; filtros.search = ''; page = 1; cargarCredenciales()"
-          >
-            Limpiar
+          <button type="button" class="act" @click="limpiarFiltrosTabla">Limpiar</button>
+          <button type="button" class="act" :disabled="cargando" @click="cargarCredenciales">
+            {{ cargando ? 'Actualizando...' : 'Actualizar' }}
           </button>
         </div>
       </div>
-    </form>
+    </div>
 
     <!-- TABLA DE CREDENCIALES -->
     <div class="c" style="padding: 0; overflow-x: auto;">
       <table class="tabla-datos">
         <thead>
           <tr>
-            <th class="ordenable" @click="ordenarPor('codigo')">Código {{ iconoOrden('codigo') }}</th>
-            <th>Hito</th>
-            <th v-if="!es_visitante">Visitante</th>
-            <th class="ordenable" @click="ordenarPor('fecha_visita')">Fecha / Hora {{ iconoOrden('fecha_visita') }}</th>
-            <th class="ordenable" @click="ordenarPor('numero_beneficiarios')">Beneficiarios {{ iconoOrden('numero_beneficiarios') }}</th>
-            <th class="ordenable" @click="ordenarPor('monto')">Monto {{ iconoOrden('monto') }}</th>
-            <th class="ordenable" @click="ordenarPor('estado')">Estado {{ iconoOrden('estado') }}</th>
+            <th class="ordenable" @click="tabla_cred.toggleSort('codigo')">
+              Código <span class="sort-ind">{{ tabla_cred.sortIndicator('codigo') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_cred.toggleSort('nombre_hito')">
+              Hito <span class="sort-ind">{{ tabla_cred.sortIndicator('nombre_hito') }}</span>
+            </th>
+            <th v-if="!es_visitante" class="ordenable" @click="tabla_cred.toggleSort('nombre_visitante')">
+              Visitante <span class="sort-ind">{{ tabla_cred.sortIndicator('nombre_visitante') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_cred.toggleSort('fecha_visita')">
+              Fecha / Hora <span class="sort-ind">{{ tabla_cred.sortIndicator('fecha_visita') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_cred.toggleSort('numero_beneficiarios')">
+              Beneficiarios <span class="sort-ind">{{ tabla_cred.sortIndicator('numero_beneficiarios') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_cred.toggleSort('monto')">
+              Monto <span class="sort-ind">{{ tabla_cred.sortIndicator('monto') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_cred.toggleSort('estado')">
+              Estado <span class="sort-ind">{{ tabla_cred.sortIndicator('estado') }}</span>
+            </th>
             <th v-if="es_validador || es_institucion">Validado por</th>
             <th v-if="es_visitante || es_validador">Acción</th>
           </tr>
@@ -791,10 +820,10 @@ onUnmounted(() => {
           <tr v-if="cargando">
             <td :colspan="es_validador ? 9 : 8" class="celda-centro">Cargando credenciales...</td>
           </tr>
-          <tr v-else-if="items.length === 0">
+          <tr v-else-if="tabla_cred.paginatedRows.value.length === 0">
             <td :colspan="es_validador ? 9 : 8" class="celda-centro">No hay credenciales para mostrar.</td>
           </tr>
-          <tr v-for="cr in items" :key="cr.codigo">
+          <tr v-for="cr in tabla_cred.paginatedRows.value" :key="cr.codigo">
             <td>
               <button
                 v-if="es_visitante"
@@ -872,15 +901,16 @@ onUnmounted(() => {
           </tr>
         </tbody>
       </table>
-    </div>
-
-    <!-- Paginación -->
-    <div class="row" style="justify-content: space-between; align-items: center; margin-top: 14px;">
-      <span class="subtexto">Mostrando {{ items.length }} de {{ total }} · Página {{ page }} de {{ total_paginas }}</span>
-      <div class="row" style="gap: 8px;">
-        <button type="button" class="act" :disabled="page <= 1 || cargando" @click="page--; cargarCredenciales()">← Anterior</button>
-        <button type="button" class="act" :disabled="page >= total_paginas || cargando" @click="page++; cargarCredenciales()">Siguiente →</button>
-      </div>
+      <TablePagination
+        :page="tabla_cred.page.value"
+        :page-size="tabla_cred.pageSize.value"
+        :total-items="tabla_cred.totalItems.value"
+        :total-pages="tabla_cred.totalPages.value"
+        :start-item="tabla_cred.startItem.value"
+        :end-item="tabla_cred.endItem.value"
+        @update:page="(p) => (tabla_cred.page.value = p)"
+        @update:page-size="(s) => (tabla_cred.pageSize.value = s)"
+      />
     </div>
 
     <!-- Modal de Pase Digital con Código QR -->

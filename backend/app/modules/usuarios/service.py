@@ -846,3 +846,25 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
         "comercios": comercios,
         "guias": guias,
     }
+
+
+def obtener_insignias_visitante(conn, id_usuario: str) -> Dict[str, Any]:
+    """Ejecuta fn_insignias_visitante en PostgreSQL y devuelve el resumen de gamificación."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT fn_insignias_visitante(%s) AS resultado;",
+                (id_usuario,),
+            )
+            row = cur.fetchone()
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    if not row or not row.get("resultado"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se pudieron calcular las insignias del visitante.",
+        )
+
+    return dict(row["resultado"])
+

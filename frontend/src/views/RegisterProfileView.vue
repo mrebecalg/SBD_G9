@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
 import {
+  getMisInsignias,
   getZonas,
   registerComercio,
   registerGuia,
@@ -42,7 +43,46 @@ async function cargarZonas() {
   }
 }
 
-onMounted(cargarZonas)
+const insignias_data = ref(null)
+const cargando_insignias = ref(false)
+const error_insignias = ref('')
+
+const ICONOS_INSIGNIAS = {
+  PRIMER_PASO: '🧭',
+  RUTA_DOMINADA: '🥾',
+  VOZ_VERIFICADA: '✍️',
+  CRONISTA_PATRIMONIAL: '📜',
+  GUARDIA_RECORRIDO: '🛡️',
+  VIAJERO_MULTIRREGIONAL: '🗺️',
+}
+
+async function cargarInsignias() {
+  if (!esta_autenticado.value || rol_usuario.value !== 'visitante') {
+    insignias_data.value = null
+    return
+  }
+  cargando_insignias.value = true
+  error_insignias.value = ''
+  try {
+    insignias_data.value = await getMisInsignias()
+  } catch (err) {
+    error_insignias.value = err.message || 'No se pudieron cargar tus insignias.'
+  } finally {
+    cargando_insignias.value = false
+  }
+}
+
+onMounted(() => {
+  cargarZonas()
+  cargarInsignias()
+})
+
+watch(
+  () => [esta_autenticado.value, rol_usuario.value, props.usuario_autenticado?.id_usuario],
+  () => {
+    cargarInsignias()
+  }
+)
 
 const saludo_usuario = computed(() => {
   const rol = rol_usuario.value
@@ -846,9 +886,105 @@ async function registrarCuenta() {
       </form>
     </div>
 
+    <!-- SECCIÓN DE GAMIFICACIÓN E INSIGNIAS (SOLO VISITANTE AUTENTICADO) -->
+    <div v-if="esta_autenticado && rol_usuario === 'visitante' && !editando" class="c insignias-bloque">
+      <div class="insignias-header">
+        <div>
+          <div class="eb">RECONOCIMIENTO AL EXPLORADOR</div>
+          <h3 class="insignias-titulo">Mis Insignias y Título Honorífico</h3>
+        </div>
+        <div v-if="insignias_data" class="titulo-honorifico-badge">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="6" />
+            <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+          </svg>
+          <span>{{ insignias_data.titulo_honorifico }}</span>
+        </div>
+      </div>
+
+      <div v-if="cargando_insignias && !insignias_data" class="texto_vacio" style="padding: 12px 0;">
+        Calculando tus logros e insignias...
+      </div>
+      <div v-else-if="error_insignias" class="alerta_error" style="margin-top: 12px;">
+        {{ error_insignias }}
+      </div>
+      <template v-else-if="insignias_data">
+        <!-- Resumen numérico -->
+        <div class="insignias-stats">
+          <div class="stat-box">
+            <div class="stat-num">{{ insignias_data.recorridos_finalizados }}</div>
+            <div class="stat-lbl">Recorridos finalizados</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">{{ insignias_data.credenciales_canjeadas }}</div>
+            <div class="stat-lbl">Visitas canjeadas</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">{{ insignias_data.evaluaciones_verificadas }}</div>
+            <div class="stat-lbl">Evaluaciones verificadas</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">{{ insignias_data.estados_explorados }}</div>
+            <div class="stat-lbl">Estados explorados</div>
+          </div>
+        </div>
+
+        <!-- Barra de progreso hacia el siguiente título -->
+        <div class="progreso-titulo-box">
+          <div class="progreso-titulo-meta">
+            <span>
+              <strong>{{ insignias_data.puntos_actividad }}</strong> pts de actividad ·
+              <strong>{{ insignias_data.insignias_desbloqueadas }} de {{ insignias_data.total_insignias }}</strong> insignias obtenidas
+            </span>
+            <span v-if="insignias_data.siguiente_titulo" class="progreso-siguiente">
+              Siguiente nivel: <strong>{{ insignias_data.siguiente_titulo }}</strong> ({{ insignias_data.puntos_actividad }} / {{ insignias_data.meta_siguiente_titulo }} pts)
+            </span>
+            <span v-else class="progreso-maximo">
+              ★ Nivel máximo alcanzado
+            </span>
+          </div>
+          <div class="barra-track">
+            <div
+              class="barra-fill"
+              :style="{ width: `${insignias_data.porcentaje_siguiente_titulo ?? 0}%` }"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Grid responsivo de 6 insignias -->
+        <div class="insignias-grid">
+          <div
+            v-for="ins in insignias_data.insignias || []"
+            :key="ins.codigo"
+            class="insignia-card"
+            :class="ins.desbloqueada ? 'desbloqueada' : 'bloqueada'"
+          >
+            <div class="insignia-top">
+              <div class="insignia-icono" :aria-hidden="true">
+                {{ ICONOS_INSIGNIAS[ins.codigo] || '🏅' }}
+              </div>
+              <span v-if="ins.desbloqueada" class="sello-obtenida">Obtenida ✓</span>
+              <span v-else class="sello-pendiente">{{ ins.actual }} / {{ ins.meta }}</span>
+            </div>
+            <h4 class="insignia-nombre">{{ ins.nombre }}</h4>
+            <p class="insignia-desc">{{ ins.descripcion }}</p>
+            <div v-if="!ins.desbloqueada" class="insignia-prog-wrap">
+              <div class="barra-mini-track">
+                <div class="barra-mini-fill" :style="{ width: `${ins.porcentaje}%` }"></div>
+              </div>
+              <span class="insignia-pct">{{ ins.porcentaje }}%</span>
+            </div>
+            <div v-else class="insignia-cumplida">
+              Meta alcanzada ({{ ins.actual }}/{{ ins.meta }})
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
     <!-- MODO NO AUTENTICADO: REGISTRO REAL DE 4 ACTORES -->
     <div
-      v-else
+      v-if="!esta_autenticado"
       class="c"
       :style="{ borderTop: `8px solid ${rol_cfg.color === '#fff' ? '#0B54B8' : rol_cfg.color}` }"
     >
@@ -1225,5 +1361,231 @@ async function registrarCuenta() {
   margin: 4px 0 0;
   font-size: 11px;
   color: #8a6a52;
+}
+.insignias-bloque {
+  margin-top: 20px;
+  padding: 26px 28px;
+  border-top: 4px solid #0B54B8;
+}
+.insignias-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.insignias-titulo {
+  margin: 4px 0 0;
+  font-size: 20px;
+  color: #0B54B8;
+}
+.titulo-honorifico-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #0B54B8 0%, #1668d6 100%);
+  color: #fff;
+  border: 2px solid #F7AA2B;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(11, 84, 184, 0.18);
+}
+.titulo-honorifico-badge svg {
+  color: #F7AA2B;
+  flex-shrink: 0;
+}
+.insignias-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+@media (max-width: 760px) {
+  .insignias-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.stat-box {
+  background: #f4f8ff;
+  border: 1px solid #d5e4ff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  text-align: center;
+}
+.stat-num {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0B54B8;
+  line-height: 1.1;
+}
+.stat-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: #556987;
+  margin-top: 4px;
+}
+.progreso-titulo-box {
+  background: #fffaf0;
+  border: 1px solid #f4d69c;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+}
+.progreso-titulo-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: #4A240A;
+  margin-bottom: 8px;
+}
+.progreso-siguiente {
+  color: #0B54B8;
+}
+.progreso-maximo {
+  color: #b46d00;
+  font-weight: 800;
+}
+.barra-track {
+  width: 100%;
+  height: 10px;
+  background: #efe3cc;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.barra-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0B54B8 0%, #F7AA2B 100%);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+.insignias-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .insignias-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 580px) {
+  .insignias-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.insignia-card {
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.15s ease;
+}
+.insignia-card.desbloqueada {
+  background: linear-gradient(180deg, #f5f9ff 0%, #fffbf2 100%);
+  border: 1.5px solid #F7AA2B;
+  box-shadow: 0 3px 10px rgba(11, 84, 184, 0.08);
+}
+.insignia-card.bloqueada {
+  background: #f8f7f5;
+  border: 1px dashed #d6cfc7;
+  color: #7c7268;
+}
+.insignia-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.insignia-icono {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+.insignia-card.desbloqueada .insignia-icono {
+  background: #0B54B8;
+  box-shadow: 0 0 0 2px #F7AA2B;
+}
+.insignia-card.bloqueada .insignia-icono {
+  background: #e9e4de;
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.sello-obtenida {
+  background: #fff3d6;
+  color: #8a5300;
+  border: 1px solid #F7AA2B;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.sello-pendiente {
+  background: #ece8e3;
+  color: #6b6259;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.insignia-nombre {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0B54B8;
+}
+.insignia-card.bloqueada .insignia-nombre {
+  color: #5c534b;
+}
+.insignia-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #4A240A;
+  flex: 1;
+}
+.insignia-card.bloqueada .insignia-desc {
+  color: #7c7268;
+}
+.insignia-prog-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.barra-mini-track {
+  flex: 1;
+  height: 6px;
+  background: #e2dcd5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.barra-mini-fill {
+  height: 100%;
+  background: #0B54B8;
+  border-radius: 999px;
+}
+.insignia-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c534b;
+  min-width: 30px;
+  text-align: right;
+}
+.insignia-cumplida {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0B54B8;
+  margin-top: 2px;
 }
 </style>

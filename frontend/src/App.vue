@@ -14,6 +14,7 @@ import { getMe, getSession, logout, setOnUnauthorized } from './services/api.js'
 const pantalla_actual = ref('login')
 const usuario_autenticado = ref(null)
 const verificando_sesion = ref(true)
+const guia_preseleccionado_exp = ref('')
 
 provide('sesion_usuario', usuario_autenticado)
 
@@ -26,7 +27,7 @@ const MAPA_ROLES = {
 
 const PANTALLAS_PERMITIDAS_POR_ROL = {
   visitante: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'evaluacion', 'comunidad', 'reportes']),
-  guia: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
+  guia: new Set(['perfil', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
   comercio: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
   institucion: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
 }
@@ -62,6 +63,11 @@ function manejar_login_exitoso(datos_me) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+function ir_a_experiencias_con_guia(idGuia) {
+  guia_preseleccionado_exp.value = idGuia || ''
+  navegar_a_pantalla('experiencias')
+}
+
 function navegar_a_pantalla(destino_nombre) {
   if (!usuario_autenticado.value) {
     pantalla_actual.value = destino_nombre === 'registro' ? 'registro' : 'login'
@@ -71,6 +77,12 @@ function navegar_a_pantalla(destino_nombre) {
 
   if (destino_nombre === 'login' || destino_nombre === 'registro') {
     pantalla_actual.value = 'perfil'
+    return
+  }
+
+  if (destino_nombre === 'guias' && usuario_autenticado.value.rol === 'guia') {
+    pantalla_actual.value = 'experiencias'
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     return
   }
 
@@ -129,12 +141,13 @@ onMounted(async () => {
       @cerrar_sesion="cerrar_sesion_usuario"
     />
 
-    <!-- 2.5 Directorio de Guías Certificados (P9 y P11) -->
+    <!-- 2.5 Directorio / Padrón de Guías -->
     <GuiasView
       v-else-if="pantalla_actual === 'guias'"
       :rol_actual="rol_activo.nombre"
       :clave_rol_actual="rol_activo.clave"
       @navegar="navegar_a_pantalla"
+      @ir_a_experiencias="ir_a_experiencias_con_guia"
       @cerrar_sesion="cerrar_sesion_usuario"
     />
 
@@ -143,6 +156,8 @@ onMounted(async () => {
       v-else-if="pantalla_actual === 'experiencias'"
       :rol_actual="rol_activo.nombre"
       :clave_rol_actual="rol_activo.clave"
+      :guia_preseleccionado="guia_preseleccionado_exp"
+      @limpiar_guia_preseleccionado="guia_preseleccionado_exp = ''"
       @navegar="navegar_a_pantalla"
       @cerrar_sesion="cerrar_sesion_usuario"
     />

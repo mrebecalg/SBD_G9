@@ -56,6 +56,257 @@ SORT_EXP_WHITELIST = {
 }
 
 
+def _zonas_comercio(cur, id_comercio: str) -> List[str]:
+    """Deduce las zonas operativas de un comercio a partir de sus experiencias registradas."""
+    cur.execute(
+        """
+        SELECT DISTINCT BTRIM(nombre_municipio_origen || ', ' || nombre_estado_origen) AS zona
+        FROM experiencia_promocional
+        WHERE id_usuario_comercio = %s
+        ORDER BY zona;
+        """,
+        (id_comercio,),
+    )
+    return [r["zona"] for r in cur.fetchall()]
+
+
+def _validar_coherencia_territorial_experiencia(
+    cur,
+    id_guia: str,
+    id_comercio: str,
+    nombre_ruta: str,
+    estado: str,
+    municipio: str,
+    hitos: Optional[List[int]] = None,
+) -> None:
+    """Valida que guia, comercio, ruta e hitos correspondan a la misma delimitacion territorial."""
+    zona_ruta = f"{municipio.strip()}, {estado.strip()}"
+
+    cur.execute(
+        "SELECT BTRIM(zona_asignada) AS zona FROM guia WHERE id_usuario = %s;",
+        (id_guia,),
+    )
+    g_row = cur.fetchone()
+    if not g_row:
+        raise HTTPException(status_code=400, detail="El guia seleccionado no existe.")
+    if g_row["zona"] != zona_ruta:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Incompatibilidad territorial: la zona asignada del guia ({g_row['zona']}) no coincide con la ruta seleccionada ({zona_ruta}).",
+        )
+
+    zonas_com = _zonas_comercio(cur, id_comercio)
+    if zonas_com and zona_ruta not in zonas_com:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Incompatibilidad territorial: el comercio opera en {', '.join(zonas_com)} y no coincide con la ruta seleccionada ({zona_ruta}).",
+        )
+
+    if hitos is not None:
+        if len(hitos) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Debe seleccionar al menos un hito perteneciente a la ruta.",
+            )
+        for h_id in hitos:
+            cur.execute(
+                """
+                SELECT h.nombre, BTRIM(h.nombre_municipio || ', ' || h.nombre_estado) AS zona_hito
+                FROM ruta_incluye ri
+                JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                WHERE ri.nombre_ruta = %s
+                  AND ri.nombre_estado_origen = %s
+                  AND ri.nombre_municipio_origen = %s
+                  AND ri.id_hito = %s;
+                """,
+                (nombre_ruta.strip(), estado.strip(), municipio.strip(), h_id),
+            )
+            h_row = cur.fetchone()
+            if not h_row:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Incompatibilidad territorial: el hito #{h_id} no pertenece a la ruta '{nombre_ruta}' ({zona_ruta}).",
+                )
+            if h_row["zona_hito"] != zona_ruta:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Incompatibilidad territorial: el hito '{h_row['nombre']}' pertenece a {h_row['zona_hito']} y no a {zona_ruta}.",
+                )
+
+
+@router.get("/opciones-formulario")
+def opciones_formulario_experiencia(
+    current_user: Dict[str, str] = Depends(require_roles(["guia", "comercio"])),
+    conn=Depends(get_db),
+):
+    """Devuelve rutas, aliados (comercios o guias) e hitos filtrados estrictamente por la zona del usuario."""
+    rol = current_user["rol"]
+    uid = current_user["id_usuario"]
+
+    try:
+        with conn.cursor() as cur:
+            if rol == "guia":
+                cur.execute(
+                    "SELECT BTRIM(zona_asignada) AS zona FROM guia WHERE id_usuario = %s;",
+                    (uid,),
+                )
+                g_row = cur.fetchone()
+                zona_guia = g_row["zona"] if g_row else ""
+
+                cur.execute(
+                    """
+                    SELECT
+                        r.nombre AS nombre_ruta,
+                        r.nombre_estado_origen AS estado,
+                        r.nombre_municipio_origen AS municipio,
+                        r.duracion_estimada,
+                        BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona,
+                        COALESCE(
+                            ARRAY(
+                                SELECT ri.id_hito
+                                FROM ruta_incluye ri
+                                JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                                WHERE ri.nombre_ruta = r.nombre
+                                  AND ri.nombre_estado_origen = r.nombre_estado_origen
+                                  AND ri.nombre_municipio_origen = r.nombre_municipio_origen
+                                  AND ri.id_hito IS NOT NULL
+                                  AND h.nombre_estado = r.nombre_estado_origen
+                                  AND h.nombre_municipio = r.nombre_municipio_origen
+                                ORDER BY ri.orden
+                            ),
+                            ARRAY[]::INTEGER[]
+                        ) AS hitos_ids
+                    FROM ruta r
+                    WHERE BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) = %s
+                    ORDER BY r.nombre;
+                    """,
+                    (zona_guia,),
+                )
+                rutas = [_serializar_fila(dict(r)) for r in cur.fetchall()]
+
+                cur.execute(
+                    """
+                    SELECT c.id_usuario, c.razon_social, c.categoria_comercial
+                    FROM comercio c
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM experiencia_promocional ep
+                        WHERE ep.id_usuario_comercio = c.id_usuario
+                          AND BTRIM(ep.nombre_municipio_origen || ', ' || ep.nombre_estado_origen) = %s
+                    )
+                    ORDER BY c.razon_social;
+                    """,
+                    (zona_guia,),
+                )
+                comercios = [_serializar_fila(dict(c)) for c in cur.fetchall()]
+                guias: List[Dict[str, Any]] = []
+                zona_usuario = zona_guia
+            else:
+                zonas_com = _zonas_comercio(cur, uid)
+                if zonas_com:
+                    cur.execute(
+                        """
+                        SELECT
+                            r.nombre AS nombre_ruta,
+                            r.nombre_estado_origen AS estado,
+                            r.nombre_municipio_origen AS municipio,
+                            r.duracion_estimada,
+                            BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona,
+                            COALESCE(
+                                ARRAY(
+                                    SELECT ri.id_hito
+                                    FROM ruta_incluye ri
+                                    JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                                    WHERE ri.nombre_ruta = r.nombre
+                                      AND ri.nombre_estado_origen = r.nombre_estado_origen
+                                      AND ri.nombre_municipio_origen = r.nombre_municipio_origen
+                                      AND ri.id_hito IS NOT NULL
+                                      AND h.nombre_estado = r.nombre_estado_origen
+                                      AND h.nombre_municipio = r.nombre_municipio_origen
+                                    ORDER BY ri.orden
+                                ),
+                                ARRAY[]::INTEGER[]
+                            ) AS hitos_ids
+                        FROM ruta r
+                        WHERE BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) = ANY(%s)
+                        ORDER BY r.nombre;
+                        """,
+                        (zonas_com,),
+                    )
+                    zona_usuario = " · ".join(zonas_com)
+                else:
+                    cur.execute(
+                        """
+                        SELECT
+                            r.nombre AS nombre_ruta,
+                            r.nombre_estado_origen AS estado,
+                            r.nombre_municipio_origen AS municipio,
+                            r.duracion_estimada,
+                            BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona,
+                            COALESCE(
+                                ARRAY(
+                                    SELECT ri.id_hito
+                                    FROM ruta_incluye ri
+                                    JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                                    WHERE ri.nombre_ruta = r.nombre
+                                      AND ri.nombre_estado_origen = r.nombre_estado_origen
+                                      AND ri.nombre_municipio_origen = r.nombre_municipio_origen
+                                      AND ri.id_hito IS NOT NULL
+                                      AND h.nombre_estado = r.nombre_estado_origen
+                                      AND h.nombre_municipio = r.nombre_municipio_origen
+                                    ORDER BY ri.orden
+                                ),
+                                ARRAY[]::INTEGER[]
+                            ) AS hitos_ids
+                        FROM ruta r
+                        ORDER BY r.nombre;
+                        """
+                    )
+                    zona_usuario = "Sin zona fija (selecciona una ruta inicial)"
+
+                rutas = [_serializar_fila(dict(r)) for r in cur.fetchall()]
+                zonas_rutas = sorted({r["zona"] for r in rutas})
+                if zonas_rutas:
+                    cur.execute(
+                        """
+                        SELECT id_usuario, nombre, apellido, BTRIM(zona_asignada) AS zona_asignada
+                        FROM guia
+                        WHERE BTRIM(zona_asignada) = ANY(%s)
+                        ORDER BY nombre, apellido;
+                        """,
+                        (zonas_rutas,),
+                    )
+                    guias = [_serializar_fila(dict(g)) for g in cur.fetchall()]
+                else:
+                    guias = []
+                comercios = []
+
+            hitos_ids_unicos = sorted({hid for r in rutas for hid in (r.get("hitos_ids") or [])})
+            if hitos_ids_unicos:
+                cur.execute(
+                    """
+                    SELECT id_hito, nombre, nombre_estado, nombre_municipio
+                    FROM hito_turistico
+                    WHERE id_hito = ANY(%s)
+                    ORDER BY nombre;
+                    """,
+                    (hitos_ids_unicos,),
+                )
+                hitos = [_serializar_fila(dict(h)) for h in cur.fetchall()]
+            else:
+                hitos = []
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+    return {
+        "zona_usuario": zona_usuario,
+        "rutas": rutas,
+        "comercios": comercios,
+        "guias": guias,
+        "hitos": hitos,
+    }
+
+
 @router.get("")
 def listar_experiencias(
     search: Optional[str] = Query(default=None),
@@ -345,6 +596,15 @@ def crear_experiencia(
 
     try:
         with conn.cursor() as cur:
+            _validar_coherencia_territorial_experiencia(
+                cur,
+                id_guia=id_guia,
+                id_comercio=id_comercio,
+                nombre_ruta=payload.nombre_ruta,
+                estado=payload.nombre_estado_origen,
+                municipio=payload.nombre_municipio_origen,
+                hitos=payload.hitos,
+            )
             cur.execute(
                 """
                 CALL sp_crear_experiencia_promocional(
@@ -416,7 +676,29 @@ def actualizar_experiencia(
     campos = payload.model_fields_set
     try:
         with conn.cursor() as cur:
-            _verificar_dueno_experiencia(cur, id_expprom, current_user)
+            dueno = _verificar_dueno_experiencia(cur, id_expprom, current_user)
+            cur.execute(
+                """
+                SELECT nombre_ruta, nombre_estado_origen, nombre_municipio_origen
+                FROM experiencia_promocional
+                WHERE id_expprom = %s;
+                """,
+                (id_expprom,),
+            )
+            actual = cur.fetchone()
+            ruta_final = payload.nombre_ruta.strip() if ("nombre_ruta" in campos and payload.nombre_ruta) else actual["nombre_ruta"]
+            estado_final = payload.nombre_estado_origen.strip() if ("nombre_estado_origen" in campos and payload.nombre_estado_origen) else actual["nombre_estado_origen"]
+            mun_final = payload.nombre_municipio_origen.strip() if ("nombre_municipio_origen" in campos and payload.nombre_municipio_origen) else actual["nombre_municipio_origen"]
+
+            _validar_coherencia_territorial_experiencia(
+                cur,
+                id_guia=dueno["id_usuario_guia"],
+                id_comercio=dueno["id_usuario_comercio"],
+                nombre_ruta=ruta_final,
+                estado=estado_final,
+                municipio=mun_final,
+                hitos=payload.hitos if ("hitos" in campos and payload.hitos is not None) else None,
+            )
 
             updates: List[str] = []
             params: List[Any] = []
@@ -492,7 +774,29 @@ def eliminar_experiencia(
 ):
     try:
         with conn.cursor() as cur:
-            _verificar_dueno_experiencia(cur, id_expprom, current_user)
+            dueno = _verificar_dueno_experiencia(cur, id_expprom, current_user)
+            cur.execute(
+                """
+                SELECT nombre_ruta, nombre_estado_origen, nombre_municipio_origen
+                FROM experiencia_promocional
+                WHERE id_expprom = %s;
+                """,
+                (id_expprom,),
+            )
+            actual = cur.fetchone()
+            ruta_final = payload.nombre_ruta.strip() if ("nombre_ruta" in campos and payload.nombre_ruta) else actual["nombre_ruta"]
+            estado_final = payload.nombre_estado_origen.strip() if ("nombre_estado_origen" in campos and payload.nombre_estado_origen) else actual["nombre_estado_origen"]
+            mun_final = payload.nombre_municipio_origen.strip() if ("nombre_municipio_origen" in campos and payload.nombre_municipio_origen) else actual["nombre_municipio_origen"]
+
+            _validar_coherencia_territorial_experiencia(
+                cur,
+                id_guia=dueno["id_usuario_guia"],
+                id_comercio=dueno["id_usuario_comercio"],
+                nombre_ruta=ruta_final,
+                estado=estado_final,
+                municipio=mun_final,
+                hitos=payload.hitos if ("hitos" in campos and payload.hitos is not None) else None,
+            )
             cur.execute(
                 "DELETE FROM experiencia_promocional WHERE id_expprom = %s;",
                 (id_expprom,),

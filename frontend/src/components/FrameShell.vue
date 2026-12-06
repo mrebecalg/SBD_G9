@@ -48,7 +48,6 @@ const MENU_POR_ROL = {
   ],
   guia: [
     { id: 'perfil', label: 'Mi Perfil' },
-    { id: 'guias', label: 'Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
@@ -56,7 +55,7 @@ const MENU_POR_ROL = {
   ],
   comercio: [
     { id: 'perfil', label: 'Mi Perfil' },
-    { id: 'guias', label: 'Guías' },
+    { id: 'guias', label: 'Guías Aliados' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
@@ -64,7 +63,7 @@ const MENU_POR_ROL = {
   ],
   institucion: [
     { id: 'perfil', label: 'Mi Perfil' },
-    { id: 'guias', label: 'Guías' },
+    { id: 'guias', label: 'Padrón de Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },

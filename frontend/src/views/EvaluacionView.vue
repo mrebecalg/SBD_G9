@@ -1,6 +1,8 @@
 <script setup>
-import { computed, inject, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
 import {
   createEvaluacion,
   deleteEvaluacion,
@@ -23,6 +25,50 @@ const rutas = ref([])
 const hitos = ref([])
 const cargando_elegibles = ref(true)
 const mis_evaluaciones = ref([])
+
+// Filtros, búsqueda, ordenamiento y paginado para Mis Evaluaciones
+const filtro_calificacion_min = ref(0) // 0 = todas, 5, 4, 3
+const filtro_tipo = ref('todas') // 'todas' | 'ruta' | 'hito'
+
+const evaluaciones_filtradas = computed(() =>
+  mis_evaluaciones.value.filter((ev) => {
+    if (filtro_tipo.value !== 'todas' && ev.tipo !== filtro_tipo.value) return false
+    if (filtro_calificacion_min.value > 0 && Number(ev.calificacion || 0) < filtro_calificacion_min.value) {
+      return false
+    }
+    return true
+  })
+)
+
+const tabla_eval = useDataTable(evaluaciones_filtradas, {
+  searchFields: [
+    'nombre_visitante',
+    'id_usuario_visitante',
+    'objetivo',
+    'opinion',
+    'codigo_resena',
+    'tipo',
+  ],
+  sortAccessors: {
+    fecha_emision: (r) => r.fecha_emision,
+    calificacion: (r) => Number(r.calificacion ?? 0),
+    seguridad_percibida: (r) => Number(r.seguridad_percibida ?? 0),
+  },
+  initialSortKey: 'fecha_emision',
+  initialSortDir: 'desc',
+  initialPageSize: 5,
+})
+
+watch([filtro_calificacion_min, filtro_tipo], () => {
+  tabla_eval.page.value = 1
+})
+
+function limpiarFiltrosEval() {
+  tabla_eval.searchQuery.value = ''
+  filtro_calificacion_min.value = 0
+  filtro_tipo.value = 'todas'
+  tabla_eval.page.value = 1
+}
 
 const tiene_rutas = computed(() => rutas.value.length > 0)
 const tiene_hitos = computed(() => hitos.value.length > 0)
@@ -327,61 +373,137 @@ onMounted(async () => {
     </form>
 
     <!-- Mis Evaluaciones -->
-    <div class="c" style="padding: 22px;">
-      <h3 style="margin: 0 0 14px;">Mis Evaluaciones</h3>
+    <div class="c" style="padding: 0; overflow: hidden;">
+      <div style="padding: 20px 22px 14px;">
+        <div class="row" style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+          <h3 style="margin: 0;">Mis Evaluaciones</h3>
+          <div class="row" style="gap: 6px; flex-wrap: wrap;">
+            <span class="subtexto" style="align-self: center; margin-right: 4px;">Ordenar por:</span>
+            <button
+              type="button"
+              class="act sort-chip"
+              :class="{ tab_activa_btn: tabla_eval.sortKey.value === 'fecha_emision' }"
+              @click="tabla_eval.toggleSort('fecha_emision')"
+            >
+              Fecha {{ tabla_eval.sortIndicator('fecha_emision') }}
+            </button>
+            <button
+              type="button"
+              class="act sort-chip"
+              :class="{ tab_activa_btn: tabla_eval.sortKey.value === 'calificacion' }"
+              @click="tabla_eval.toggleSort('calificacion')"
+            >
+              Calificación {{ tabla_eval.sortIndicator('calificacion') }}
+            </button>
+            <button
+              type="button"
+              class="act sort-chip"
+              :class="{ tab_activa_btn: tabla_eval.sortKey.value === 'seguridad_percibida' }"
+              @click="tabla_eval.toggleSort('seguridad_percibida')"
+            >
+              Seguridad {{ tabla_eval.sortIndicator('seguridad_percibida') }}
+            </button>
+          </div>
+        </div>
 
-      <p v-if="cargando" class="subtexto">Cargando tus evaluaciones...</p>
-      <p v-else-if="mis_evaluaciones.length === 0" class="subtexto">
-        Aún no has publicado evaluaciones.
-      </p>
+        <!-- Barra de búsqueda y filtros -->
+        <div class="filtros-eval-grid">
+          <div>
+            <label>Buscar reseñas</label>
+            <input
+              v-model="tabla_eval.searchQuery.value"
+              type="text"
+              placeholder="Visitante, ruta, hito o comentario..."
+            />
+          </div>
+          <div>
+            <label>Calificación mínima</label>
+            <select v-model.number="filtro_calificacion_min">
+              <option :value="0">Todas</option>
+              <option :value="5">5★</option>
+              <option :value="4">4★+</option>
+              <option :value="3">3★+</option>
+            </select>
+          </div>
+          <div>
+            <label>Tipo</label>
+            <select v-model="filtro_tipo">
+              <option value="todas">Todas</option>
+              <option value="ruta">Rutas</option>
+              <option value="hito">Hitos</option>
+            </select>
+          </div>
+          <div style="display: flex; align-items: flex-end;">
+            <button type="button" class="act" style="width: 100%;" @click="limpiarFiltrosEval">
+              Limpiar
+            </button>
+          </div>
+        </div>
 
-      <div v-else class="lista-resenas">
-        <div v-for="ev in mis_evaluaciones" :key="ev.codigo_resena" class="resena-card">
-          <template v-if="editando_codigo === ev.codigo_resena">
-            <div class="f">
-              <div>
-                <label>Calificación (1-5)</label>
-                <input v-model="form_edit.calificacion" type="number" min="1" max="5" required />
-              </div>
-              <div>
-                <label>Seguridad percibida (1-5)</label>
-                <input v-model="form_edit.seguridad_percibida" type="number" min="1" max="5" required />
-              </div>
-              <div class="s2">
-                <label>Opinión</label>
-                <textarea v-model="form_edit.opinion" rows="2" required />
-              </div>
-            </div>
-            <div class="row end" style="margin-top: 10px; gap: 8px;">
-              <button type="button" class="act" @click="editando_codigo = null">Cancelar</button>
-              <button type="button" class="btn r" :disabled="guardando_edit" @click="guardarEdicion(ev.codigo_resena)">
-                {{ guardando_edit ? 'Guardando...' : 'Guardar cambios' }}
-              </button>
-            </div>
-          </template>
+        <p v-if="cargando" class="subtexto" style="margin-top: 14px;">Cargando tus evaluaciones...</p>
+        <p v-else-if="tabla_eval.paginatedRows.value.length === 0" class="subtexto" style="margin-top: 14px;">
+          {{ mis_evaluaciones.length === 0 ? 'Aún no has publicado evaluaciones.' : 'No hay evaluaciones que coincidan con los filtros.' }}
+        </p>
 
-          <template v-else>
-            <div class="row" style="justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
-              <div>
-                <span class="chip-mini azul">{{ ev.tipo === 'ruta' ? 'Ruta' : 'Hito' }}</span>
-                <strong style="margin-left: 8px;">{{ ev.objetivo }}</strong>
-                <div class="subtexto" style="margin-top: 4px;">
-                  {{ ev.fecha_emision }} · Calificación: <strong>{{ ev.calificacion }}/5 ★</strong> · Seguridad: <strong>{{ ev.seguridad_percibida }}/5</strong>
+        <div v-else class="lista-resenas" style="margin-top: 14px;">
+          <div v-for="ev in tabla_eval.paginatedRows.value" :key="ev.codigo_resena" class="resena-card">
+            <template v-if="editando_codigo === ev.codigo_resena">
+              <div class="f">
+                <div>
+                  <label>Calificación (1-5)</label>
+                  <input v-model="form_edit.calificacion" type="number" min="1" max="5" required />
+                </div>
+                <div>
+                  <label>Seguridad percibida (1-5)</label>
+                  <input v-model="form_edit.seguridad_percibida" type="number" min="1" max="5" required />
+                </div>
+                <div class="s2">
+                  <label>Opinión</label>
+                  <textarea v-model="form_edit.opinion" rows="2" required />
                 </div>
               </div>
-              <div class="row" style="gap: 6px;">
-                <button type="button" class="act" style="padding: 4px 10px; font-size: 12px;" @click="iniciarEdicion(ev)">
-                  Editar
-                </button>
-                <button type="button" class="btn-danger-mini" @click="eliminar(ev)">
-                  Eliminar
+              <div class="row end" style="margin-top: 10px; gap: 8px;">
+                <button type="button" class="act" @click="editando_codigo = null">Cancelar</button>
+                <button type="button" class="btn r" :disabled="guardando_edit" @click="guardarEdicion(ev.codigo_resena)">
+                  {{ guardando_edit ? 'Guardando...' : 'Guardar cambios' }}
                 </button>
               </div>
-            </div>
-            <p style="margin: 10px 0 0; font-size: 14px; color: #3a2618;">{{ ev.opinion }}</p>
-          </template>
+            </template>
+
+            <template v-else>
+              <div class="row" style="justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+                <div>
+                  <span class="chip-mini azul">{{ ev.tipo === 'ruta' ? 'Ruta' : 'Hito' }}</span>
+                  <strong style="margin-left: 8px;">{{ ev.objetivo }}</strong>
+                  <div class="subtexto" style="margin-top: 4px;">
+                    {{ ev.fecha_emision }} · Calificación: <strong>{{ ev.calificacion }}/5 ★</strong> · Seguridad: <strong>{{ ev.seguridad_percibida }}/5</strong>
+                  </div>
+                </div>
+                <div class="row" style="gap: 6px;">
+                  <button type="button" class="act" style="padding: 4px 10px; font-size: 12px;" @click="iniciarEdicion(ev)">
+                    Editar
+                  </button>
+                  <button type="button" class="btn-danger-mini" @click="eliminar(ev)">
+                    Eliminar
+                  </button>
+                </div>
+              </div>
+              <p style="margin: 10px 0 0; font-size: 14px; color: #3a2618;">{{ ev.opinion }}</p>
+            </template>
+          </div>
         </div>
       </div>
+
+      <TablePagination
+        :page="tabla_eval.page.value"
+        :page-size="tabla_eval.pageSize.value"
+        :total-items="tabla_eval.totalItems.value"
+        :total-pages="tabla_eval.totalPages.value"
+        :start-item="tabla_eval.startItem.value"
+        :end-item="tabla_eval.endItem.value"
+        @update:page="(p) => (tabla_eval.page.value = p)"
+        @update:page-size="(s) => (tabla_eval.pageSize.value = s)"
+      />
     </div>
   </FrameShell>
 </template>
@@ -474,5 +596,24 @@ onMounted(async () => {
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 14px;
+}
+.filtros-eval-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  gap: 12px;
+}
+@media (max-width: 780px) {
+  .filtros-eval-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 500px) {
+  .filtros-eval-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.sort-chip {
+  padding: 5px 10px !important;
+  font-size: 12px !important;
 }
 </style>

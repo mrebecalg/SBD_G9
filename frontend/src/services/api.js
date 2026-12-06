@@ -111,6 +111,10 @@ export async function updateMe(payload) {
   })
 }
 
+export async function getMisInsignias() {
+  return apiFetch('/auth/me/insignias', { method: 'GET', auth: true })
+}
+
 export async function getGuias(params = {}) {
   const query = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
@@ -180,6 +184,10 @@ export async function getCatalogos() {
 // Experiencias Promocionales y Comercios Aliados
 export async function getExperiencias(params = {}) {
   return apiFetch(`/experiencias${buildQuery(params)}`, { method: 'GET', auth: true })
+}
+
+export async function getOpcionesExperiencia() {
+  return apiFetch('/experiencias/opciones-formulario', { method: 'GET', auth: true })
 }
 
 export async function getExperienciasVigentes(params = {}) {

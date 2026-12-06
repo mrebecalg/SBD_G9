@@ -4,7 +4,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_roles
 from app.modules.usuarios import service
 from app.modules.usuarios.schemas import (
     ComercioRegistroRequest,
@@ -107,6 +107,17 @@ def update_me(
         id_usuario=current_user["id_usuario"],
         rol=current_user["rol"],
         data=payload,
+    )
+
+
+@router.get("/me/insignias")
+def obtener_mis_insignias(
+    current_user: Dict[str, str] = Depends(require_roles(["visitante"])),
+    conn=Depends(get_db),
+):
+    return service.obtener_insignias_visitante(
+        conn,
+        id_usuario=current_user["id_usuario"],
     )
 
 
