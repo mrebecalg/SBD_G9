@@ -85,6 +85,10 @@ export async function apiFetch(path, { method = 'GET', body = null, auth = true 
   return data
 }
 
+export async function getZonas() {
+  return apiFetch('/auth/zonas', { method: 'GET', auth: false })
+}
+
 export async function login(id_usuario, contrasena) {
   const data = await apiFetch('/auth/login', {
     method: 'POST',

@@ -1,8 +1,19 @@
 from datetime import time
 from decimal import Decimal
+import re
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+MSG_CONTRASENA_SEGURA = (
+    "La contraseña debe tener al menos 6 caracteres e incluir al menos un carácter especial."
+)
+
+
+def _validar_contrasena_segura(valor: str) -> str:
+    if not valor or len(valor) < 6 or not re.search(r"[^A-Za-z0-9\s]", valor):
+        raise ValueError(MSG_CONTRASENA_SEGURA)
+    return valor
 
 
 class LoginRequest(BaseModel):
@@ -31,7 +42,7 @@ class PerfilUsuarioResponse(BaseModel):
 
 class VisitanteRegistroRequest(BaseModel):
     documento_identidad: str = Field(..., min_length=3, max_length=100)
-    contrasena: str = Field(..., min_length=6, max_length=255)
+    contrasena: str = Field(..., max_length=255)
     nombre: str = Field(..., min_length=1, max_length=80)
     segundo_nombre: Optional[str] = Field(default=None, max_length=80)
     apellido: str = Field(..., min_length=1, max_length=80)
@@ -42,11 +53,16 @@ class VisitanteRegistroRequest(BaseModel):
     grupo_sanguineo: Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
     accesibilidades: Optional[List[str]] = None
 
+    @field_validator("contrasena")
+    @classmethod
+    def validar_contrasena(cls, v: str) -> str:
+        return _validar_contrasena_segura(v)
+
 
 class GuiaRegistroRequest(BaseModel):
     rtn: str = Field(..., min_length=2, max_length=50)
     licencia: str = Field(..., min_length=2, max_length=50)
-    contrasena: str = Field(..., min_length=6, max_length=255)
+    contrasena: str = Field(..., max_length=255)
     nombre: str = Field(..., min_length=1, max_length=80)
     apellido: str = Field(..., min_length=1, max_length=80)
     acreditacion_oficial: str = Field(..., min_length=2, max_length=150)
@@ -56,10 +72,15 @@ class GuiaRegistroRequest(BaseModel):
     idiomas: List[str] = Field(..., min_length=1)
     especialidades: List[str] = Field(..., min_length=1)
 
+    @field_validator("contrasena")
+    @classmethod
+    def validar_contrasena(cls, v: str) -> str:
+        return _validar_contrasena_segura(v)
+
 
 class ComercioRegistroRequest(BaseModel):
     rif: str = Field(..., min_length=5, max_length=20)
-    contrasena: str = Field(..., min_length=6, max_length=255)
+    contrasena: str = Field(..., max_length=255)
     razon_social: str = Field(..., min_length=2, max_length=150)
     aforo: int = Field(..., gt=0)
     categoria_comercial: str = Field(..., min_length=2, max_length=80)
@@ -68,18 +89,35 @@ class ComercioRegistroRequest(BaseModel):
     hora_apertura: time
     hora_cierre: time
 
+    @field_validator("contrasena")
+    @classmethod
+    def validar_contrasena(cls, v: str) -> str:
+        return _validar_contrasena_segura(v)
+
 
 class InstitucionRegistroRequest(BaseModel):
     rif: str = Field(..., min_length=5, max_length=20)
-    contrasena: str = Field(..., min_length=6, max_length=255)
+    contrasena: str = Field(..., max_length=255)
     denominacion_oficial: str = Field(..., min_length=2, max_length=150)
     nivel_territorial: Literal["nacional", "estadal", "municipal"]
     funcionario_enlace: str = Field(..., min_length=2, max_length=120)
     decreto_adscripcion: str = Field(..., min_length=2, max_length=150)
 
+    @field_validator("contrasena")
+    @classmethod
+    def validar_contrasena(cls, v: str) -> str:
+        return _validar_contrasena_segura(v)
+
 
 class PerfilUpdateRequest(BaseModel):
     nueva_contrasena: Optional[str] = Field(default=None, max_length=255)
+
+    @field_validator("nueva_contrasena")
+    @classmethod
+    def validar_nueva_contrasena(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v.strip() == "":
+            return None
+        return _validar_contrasena_segura(v)
 
     # Visitante / Guia
     nombre: Optional[str] = Field(default=None, min_length=1, max_length=80)

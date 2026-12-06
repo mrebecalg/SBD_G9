@@ -150,7 +150,33 @@ def registrar_visitante(conn, data: VisitanteRegistroRequest) -> Dict[str, str]:
     }
 
 
+def obtener_zonas_validas(conn) -> List[str]:
+    """Devuelve zonas validas ordenadas en formato '<nombre_municipio>, <nombre_estado>' desde municipio."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT BTRIM(nombre_municipio || ', ' || nombre_estado) AS zona
+                FROM municipio
+                ORDER BY zona;
+                """
+            )
+            return [r["zona"] for r in cur.fetchall()]
+    except psycopg2.Error as exc:
+        raise _traducir_error_pg(exc)
+
+
+def _validar_zona_guia(conn, zona: str) -> None:
+    zonas_validas = set(obtener_zonas_validas(conn))
+    if zona.strip() not in zonas_validas:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La zona asignada debe seleccionarse de las zonas registradas en el sistema.",
+        )
+
+
 def registrar_guia(conn, data: GuiaRegistroRequest) -> Dict[str, str]:
+    _validar_zona_guia(conn, data.zona_asignada)
     hashed = hash_password(data.contrasena)
     rtn = data.rtn.strip()
     licencia = data.licencia.strip()
@@ -463,6 +489,8 @@ def actualizar_perfil(
                             )
 
             elif rol == "guia":
+                if "zona_asignada" in campos_enviados and data.zona_asignada is not None:
+                    _validar_zona_guia(conn, data.zona_asignada)
                 updates = []
                 params = []
                 mapa_guia = {

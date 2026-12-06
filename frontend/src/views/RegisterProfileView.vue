@@ -1,7 +1,8 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
 import {
+  getZonas,
   registerComercio,
   registerGuia,
   registerInstitucion,
@@ -20,6 +21,28 @@ const emit = defineEmits(['navegar', 'cerrar_sesion', 'perfil_actualizado'])
 const esta_autenticado = computed(() => Boolean(props.usuario_autenticado))
 const perfil = computed(() => props.usuario_autenticado?.perfil || {})
 const rol_usuario = computed(() => props.usuario_autenticado?.rol || '')
+
+const zonas_disponibles = ref([])
+const MSG_CONTRASENA_SEGURA =
+  'La contraseña debe tener al menos 6 caracteres e incluir al menos un carácter especial.'
+
+function esContrasenaValida(clave) {
+  return typeof clave === 'string' && clave.length >= 6 && /[^A-Za-z0-9\s]/.test(clave)
+}
+
+async function cargarZonas() {
+  try {
+    const resp = await getZonas()
+    zonas_disponibles.value = resp.zonas || []
+    if (zonas_disponibles.value.length > 0 && !form_guia.zona_asignada) {
+      form_guia.zona_asignada = zonas_disponibles.value[0]
+    }
+  } catch {
+    zonas_disponibles.value = []
+  }
+}
+
+onMounted(cargarZonas)
 
 const saludo_usuario = computed(() => {
   const rol = rol_usuario.value
@@ -129,6 +152,12 @@ function cancelarEdicion() {
 async function guardarEdicionPerfil() {
   mensaje_perfil_ok.value = ''
   mensaje_perfil_err.value = ''
+
+  if (form_edit.nueva_contrasena.trim() !== '' && !esContrasenaValida(form_edit.nueva_contrasena)) {
+    mensaje_perfil_err.value = MSG_CONTRASENA_SEGURA
+    return
+  }
+
   guardando_perfil.value = true
 
   try {
@@ -264,6 +293,21 @@ function seleccionarRol(clave) {
 async function registrarCuenta() {
   mensaje_error.value = ''
   mensaje_exito.value = ''
+
+  const claveActiva =
+    rol_seleccionado.value === 'visitante'
+      ? form_visitante.contrasena
+      : rol_seleccionado.value === 'guia'
+        ? form_guia.contrasena
+        : rol_seleccionado.value === 'comercio'
+          ? form_comercio.contrasena
+          : form_institucion.contrasena
+
+  if (!esContrasenaValida(claveActiva)) {
+    mensaje_error.value = MSG_CONTRASENA_SEGURA
+    return
+  }
+
   enviando.value = true
 
   try {
@@ -538,7 +582,6 @@ async function registrarCuenta() {
               <input
                 v-model="form_edit.nueva_contrasena"
                 :type="mostrar_nueva_contrasena ? 'text' : 'password'"
-                minlength="6"
                 placeholder="Déjalo vacío para mantener tu clave actual"
               />
               <button
@@ -559,6 +602,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div>
             <label>Primer nombre *</label>
@@ -612,7 +656,6 @@ async function registrarCuenta() {
               <input
                 v-model="form_edit.nueva_contrasena"
                 :type="mostrar_nueva_contrasena ? 'text' : 'password'"
-                minlength="6"
                 placeholder="Déjalo vacío para mantener tu clave actual"
               />
               <button
@@ -633,6 +676,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div>
             <label>Nombre *</label>
@@ -648,7 +692,10 @@ async function registrarCuenta() {
           </div>
           <div>
             <label>Zona asignada *</label>
-            <input v-model="form_edit.zona_asignada" type="text" required />
+            <select v-model="form_edit.zona_asignada" required>
+              <option value="" disabled>Selecciona una zona</option>
+              <option v-for="z in zonas_disponibles" :key="z" :value="z">{{ z }}</option>
+            </select>
           </div>
           <div>
             <label>Años de trayectoria *</label>
@@ -680,7 +727,6 @@ async function registrarCuenta() {
               <input
                 v-model="form_edit.nueva_contrasena"
                 :type="mostrar_nueva_contrasena ? 'text' : 'password'"
-                minlength="6"
                 placeholder="Déjalo vacío para mantener tu clave actual"
               />
               <button
@@ -701,6 +747,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div class="s2">
             <label>Razón social *</label>
@@ -744,7 +791,6 @@ async function registrarCuenta() {
               <input
                 v-model="form_edit.nueva_contrasena"
                 :type="mostrar_nueva_contrasena ? 'text' : 'password'"
-                minlength="6"
                 placeholder="Déjalo vacío para mantener tu clave actual"
               />
               <button
@@ -765,6 +811,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div class="s2">
             <label>Denominación oficial *</label>
@@ -851,9 +898,9 @@ async function registrarCuenta() {
             <input v-model="form_visitante.documento_identidad" type="text" placeholder="Ej. V-29123456 o P-ESP123456" required />
           </div>
           <div>
-            <label>Contraseña * (mín. 6 caracteres)</label>
+            <label>Contraseña *</label>
             <div class="campo-password">
-              <input v-model="form_visitante.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" minlength="6" required />
+              <input v-model="form_visitante.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" required />
               <button
                 type="button"
                 class="btn-ojo"
@@ -872,6 +919,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div>
             <label>Primer nombre *</label>
@@ -932,9 +980,9 @@ async function registrarCuenta() {
             <input v-model="form_guia.licencia" type="text" placeholder="Ej. LIC-31" required />
           </div>
           <div>
-            <label>Contraseña * (mín. 6 caracteres)</label>
+            <label>Contraseña *</label>
             <div class="campo-password">
-              <input v-model="form_guia.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" minlength="6" required />
+              <input v-model="form_guia.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" required />
               <button
                 type="button"
                 class="btn-ojo"
@@ -953,6 +1001,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div>
             <label>Acreditación oficial *</label>
@@ -968,7 +1017,10 @@ async function registrarCuenta() {
           </div>
           <div class="s2">
             <label>Zona asignada *</label>
-            <input v-model="form_guia.zona_asignada" type="text" placeholder="Ej. Casco Histórico de Caracas" required />
+            <select v-model="form_guia.zona_asignada" required>
+              <option value="" disabled>Selecciona una zona</option>
+              <option v-for="z in zonas_disponibles" :key="z" :value="z">{{ z }}</option>
+            </select>
           </div>
           <div>
             <label>Idiomas * (separados por coma)</label>
@@ -987,9 +1039,9 @@ async function registrarCuenta() {
             <input v-model="form_comercio.rif" type="text" placeholder="J-30123456-7" required />
           </div>
           <div>
-            <label>Contraseña * (mín. 6 caracteres)</label>
+            <label>Contraseña *</label>
             <div class="campo-password">
-              <input v-model="form_comercio.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" minlength="6" required />
+              <input v-model="form_comercio.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" required />
               <button
                 type="button"
                 class="btn-ojo"
@@ -1008,6 +1060,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div class="s2">
             <label>Razón social *</label>
@@ -1046,9 +1099,9 @@ async function registrarCuenta() {
             <input v-model="form_institucion.rif" type="text" placeholder="G-20001234-9" required />
           </div>
           <div>
-            <label>Contraseña * (mín. 6 caracteres)</label>
+            <label>Contraseña *</label>
             <div class="campo-password">
-              <input v-model="form_institucion.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" minlength="6" required />
+              <input v-model="form_institucion.contrasena" :type="mostrar_contrasena ? 'text' : 'password'" required />
               <button
                 type="button"
                 class="btn-ojo"
@@ -1067,6 +1120,7 @@ async function registrarCuenta() {
                 </svg>
               </button>
             </div>
+            <p class="ayuda-campo">Mínimo 6 caracteres y 1 carácter especial.</p>
           </div>
           <div class="s2">
             <label>Denominación oficial *</label>
@@ -1166,5 +1220,10 @@ async function registrarCuenta() {
 }
 .btn-ojo:hover {
   color: #4A240A;
+}
+.ayuda-campo {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #8a6a52;
 }
 </style>

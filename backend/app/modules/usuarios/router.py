@@ -23,6 +23,11 @@ router = APIRouter(prefix="/api/auth", tags=["Autenticacion y Usuarios"])
 usuarios_router = APIRouter(prefix="/api/usuarios", tags=["Directorio de Usuarios"])
 
 
+@router.get("/zonas")
+def listar_zonas(conn=Depends(get_db)):
+    return {"zonas": service.obtener_zonas_validas(conn)}
+
+
 @router.post(
     "/register/visitante",
     response_model=RegistroResponse,
