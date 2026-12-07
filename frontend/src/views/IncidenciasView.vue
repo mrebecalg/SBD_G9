@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -9,8 +10,10 @@ import {
   cambiar_estado_incidencia,
   ratificar_severidad_incidencia,
   otorgar_prorroga_incidencia,
-  eliminar_incidencia
+  eliminar_incidencia,
+  obtener_vias
 } from '../services/modulo2_api.js'
+import { obtener_todos_los_hitos } from '../services/modulo1_api.js'
 
 const props = defineProps({
   rol_actual: { type: String, default: 'Guía' },
@@ -24,6 +27,7 @@ const lista_incidencias_activas = ref([])
 const cargando_incidencias = ref(false)
 const {
   searchQuery: busqueda_incidencias,
+  searchOptions: opciones_busqueda_incidencias,
   page: pagina_incidencias,
   pageSize: tamano_incidencias,
   totalItems: total_incidencias,
@@ -60,12 +64,37 @@ const rol_normalizado = computed(() => {
 
 const formulario_reporte_incidencia = ref({
   tipo_afectado: 'via', // 'hito' o 'via'
-  elemento: 'Sendero Warairarepano',
+  id_elemento: '',      // id_via o id_hito elegido de la lista
   severidad: 'medio',   // 'bajo', 'medio', 'crítico'
   fecha_estimada_resolucion: '',
   narrativa: '',
   reportado_por: props.rol_actual || 'Usuario'
 })
+
+// Vías e hitos existentes: el elemento afectado se elige de la lista
+const vias_disponibles = ref([])
+const hitos_disponibles = ref([])
+const opciones_elemento_afectado = computed(() =>
+  formulario_reporte_incidencia.value.tipo_afectado === 'hito'
+    ? hitos_disponibles.value.map((h) => ({
+        valor: h.id_hito,
+        etiqueta: h.nombre,
+        detalle: [h.nombre_parroquia, h.nombre_estado].filter(Boolean).join(' · ')
+      }))
+    : vias_disponibles.value.map((v) => ({ valor: v.id, etiqueta: v.nombre, detalle: v.tipo || '' }))
+)
+watch(() => formulario_reporte_incidencia.value.tipo_afectado, () => {
+  formulario_reporte_incidencia.value.id_elemento = ''
+})
+
+async function cargar_elementos_afectables() {
+  const [vias, hitos] = await Promise.all([
+    obtener_vias().catch(() => []),
+    obtener_todos_los_hitos().catch(() => [])
+  ])
+  vias_disponibles.value = vias
+  hitos_disponibles.value = hitos
+}
 
 function mostrar_alerta(msg, tipo = 'ok') {
   mensaje_notificacion_incidencia.value = msg
@@ -112,6 +141,14 @@ async function enviar_reporte_incidencia_boton() {
     return
   }
 
+  const elegido = opciones_elemento_afectado.value.find(
+    (o) => `${o.valor}` === `${formulario_reporte_incidencia.value.id_elemento}`
+  )
+  if (!elegido) {
+    mostrar_alerta('Elige de la lista la vía o el hito afectado.', 'err')
+    return
+  }
+
   if (!formulario_reporte_incidencia.value.narrativa.trim()) {
     mostrar_alerta('La narrativa descriptiva es obligatoria.', 'err')
     return
@@ -127,7 +164,9 @@ async function enviar_reporte_incidencia_boton() {
   try {
     const datos = {
       tipo_afectado: formulario_reporte_incidencia.value.tipo_afectado,
-      elemento: formulario_reporte_incidencia.value.elemento,
+      elemento: elegido.etiqueta,
+      id_hito: formulario_reporte_incidencia.value.tipo_afectado === 'hito' ? Number(elegido.valor) : null,
+      id_via: formulario_reporte_incidencia.value.tipo_afectado === 'via' ? Number(elegido.valor) : null,
       severidad: formulario_reporte_incidencia.value.severidad,
       fecha_reporte: hoy_actual,
       fecha_estimada_resolucion: formulario_reporte_incidencia.value.fecha_estimada_resolucion || null,
@@ -217,7 +256,10 @@ async function eliminar_incidencia_boton(id_inc) {
   }
 }
 
-onMounted(cargar_incidencias)
+onMounted(() => {
+  cargar_incidencias()
+  cargar_elementos_afectables()
+})
 </script>
 
 <template>
@@ -296,12 +338,13 @@ onMounted(cargar_incidencias)
             </div>
             <div>
               <label>Elemento afectado *</label>
-              <input
-                v-model="formulario_reporte_incidencia.elemento"
-                type="text"
-                placeholder="Nombre del hito o vía..."
-                :disabled="rol_normalizado === 'comercio'"
-                required
+              <SelectorLista
+                v-model="formulario_reporte_incidencia.id_elemento"
+                :opciones="opciones_elemento_afectado"
+                :placeholder="formulario_reporte_incidencia.tipo_afectado === 'hito' ? 'Elegir hito…' : 'Elegir vía…'"
+                texto_vacio=""
+                :deshabilitado="rol_normalizado === 'comercio'"
+                requerido
               />
             </div>
             <div>
@@ -350,12 +393,7 @@ onMounted(cargar_incidencias)
         <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
           <h3 style="margin: 0;">{{ rol_normalizado === 'institucion' ? 'Supervisión institucional' : 'Estado de incidencias' }}</h3>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <input
-              v-model="busqueda_incidencias"
-              type="text"
-              placeholder="Buscar elemento, severidad, estado..."
-              style="padding: 6px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
-            />
+            <SelectorLista v-model="busqueda_incidencias" :opciones="opciones_busqueda_incidencias" placeholder="Elegir de la lista: elemento, severidad, estado" compacto />
             <span v-if="cargando_incidencias" style="font-size: 12px; color: #8a6a52;">Cargando…</span>
           </div>
         </div>

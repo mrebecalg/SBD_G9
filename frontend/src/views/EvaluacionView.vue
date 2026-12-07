@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -416,11 +417,7 @@ onMounted(async () => {
         <div class="filtros-eval-grid">
           <div>
             <label>Buscar reseñas</label>
-            <input
-              v-model="tabla_eval.searchQuery.value"
-              type="text"
-              placeholder="Visitante, ruta, hito o comentario..."
-            />
+            <SelectorLista v-model="tabla_eval.searchQuery.value" :opciones="tabla_eval.searchOptions.value" placeholder="Elegir de la lista: visitante, ruta, hito o comentario" />
           </div>
           <div>
             <label>Calificación mínima</label>

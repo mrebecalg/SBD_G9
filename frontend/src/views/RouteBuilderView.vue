@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import {
   obtener_rutas_dinamicas,
   crear_ruta_dinamica,
@@ -51,11 +52,16 @@ const opciones_transporte_ruta = ref([
 const hora_inicio_recorrido = ref('09:00')
 const tipo_accesibilidad_ruta = ref('Ninguna')
 
+// El buscador lista los hitos y las categorías disponibles para elegir uno
+const opciones_busqueda_hito = computed(() => [
+  ...hitos_disponibles_catalogo.value.map(h => ({ valor: h.nombre, etiqueta: h.nombre, detalle: h.cat })),
+  ...[...new Set(hitos_disponibles_catalogo.value.map(h => h.cat))].map(c => ({ valor: c, etiqueta: c, detalle: 'Categoría' }))
+])
+
 const hitos_disponibles_filtrados = computed(() => {
   if (!busqueda_hito_ruta.value) return hitos_disponibles_catalogo.value
   return hitos_disponibles_catalogo.value.filter(h =>
-    h.nombre.toLowerCase().includes(busqueda_hito_ruta.value.toLowerCase()) ||
-    h.cat.toLowerCase().includes(busqueda_hito_ruta.value.toLowerCase())
+    h.nombre === busqueda_hito_ruta.value || h.cat === busqueda_hito_ruta.value
   )
 })
 
@@ -229,10 +235,10 @@ onMounted(cargar_rutas_dinamicas)
         <!-- Columna 1: Hitos disponibles -->
         <div class="c">
           <h3>1. Hitos disponibles</h3>
-          <input
+          <SelectorLista
             v-model="busqueda_hito_ruta"
-            type="text"
-            placeholder="Buscar hito…"
+            :opciones="opciones_busqueda_hito"
+            placeholder="Elegir hito o categoría…"
             style="margin-bottom: 12px;"
           />
           <div v-for="h in hitos_disponibles_filtrados" :key="h.id" class="it">

@@ -128,6 +128,16 @@ export async function eliminar_categoria(nombre) {
 export async function obtener_hitos(parametros = {}) {
   return peticion_api('GET', `/hitos${armar_consulta(parametros)}`)
 }
+// Todos los hitos (recorre las páginas de 100). Sirve para las listas desplegables.
+export async function obtener_todos_los_hitos(parametros = {}) {
+  const hitos = []
+  for (let pagina = 1; pagina <= 50; pagina++) {
+    const respuesta = await obtener_hitos({ sort: 'nombre', dir: 'asc', ...parametros, page: pagina, size: 100 })
+    hitos.push(...respuesta.items)
+    if (hitos.length >= respuesta.total || !respuesta.items.length) break
+  }
+  return hitos
+}
 export async function obtener_hito(id_hito) {
   return peticion_api('GET', `/hitos/${id_hito}`)
 }

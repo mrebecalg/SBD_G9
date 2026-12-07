@@ -32,6 +32,8 @@ TIEMPO_MAXIMO = 120  # segundos
 
 # clave -> datos del reporte. Tipos de filtro: fecha, estado (lista de estados
 # de Venezuela), opciones (lista fija), catalogo (lista dinámica desde BD) y booleano.
+# "depende_de": P_ESTADO hace que el municipio solo ofrezca los de ese estado.
+# Si un reporte tiene P_DESDE y P_HASTA, Desde no puede ser posterior a Hasta.
 REPORTES_PDF = {
     "R1": {
         "titulo": "Resumen institucional de visitas",
@@ -42,7 +44,8 @@ REPORTES_PDF = {
             {"nombre": "P_DESDE", "etiqueta": "Desde", "tipo": "fecha"},
             {"nombre": "P_HASTA", "etiqueta": "Hasta", "tipo": "fecha"},
             {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
-            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "catalogo", "catalogo": "municipios"},
+            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "catalogo", "catalogo": "municipios",
+             "depende_de": "P_ESTADO"},
         ],
     },
     "R2": {
@@ -63,7 +66,8 @@ REPORTES_PDF = {
         "roles": ["institucion"],
         "filtros": [
             {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
-            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "catalogo", "catalogo": "municipios"},
+            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "catalogo", "catalogo": "municipios",
+             "depende_de": "P_ESTADO"},
             {"nombre": "P_SEVERIDAD", "etiqueta": "Severidad", "tipo": "opciones",
              "opciones": ["bajo", "medio", "crítico"]},
             {"nombre": "P_INCLUIR_RESUELTAS", "etiqueta": "Incluir resueltas", "tipo": "booleano"},
@@ -133,6 +137,16 @@ def _cargar_catalogos_filtros(conn) -> dict:
         resultado[clave] = [next(iter(f.values())) for f in filas if f]
     return resultado
 
+
+def _municipios_por_estado(conn) -> dict:
+    """{estado: [municipios]} para filtrar el municipio según el estado elegido."""
+    resultado = {}
+    for f in conn.execute(
+        "SELECT nombre_estado, nombre_municipio FROM municipio ORDER BY nombre_estado, nombre_municipio"
+    ).fetchall():
+        resultado.setdefault(f["nombre_estado"], []).append(f["nombre_municipio"])
+    return resultado
+
 router = APIRouter(prefix="/reportes/pdf", tags=["Reportes PDF (Jaspersoft)"])
 
 
@@ -178,17 +192,22 @@ def listar_reportes_pdf(
         return []
 
     catalogos = _cargar_catalogos_filtros(conn)
+    municipios_por_estado = _municipios_por_estado(conn)
     salida = []
     for clave, r in visibles:
         filtros_resueltos = []
         for f in r["filtros"]:
             if f["tipo"] == "catalogo":
-                filtros_resueltos.append({
+                resuelto = {
                     "nombre": f["nombre"],
                     "etiqueta": f["etiqueta"],
                     "tipo": "opciones",
                     "opciones": catalogos.get(f["catalogo"], []),
-                })
+                }
+                if f.get("depende_de"):
+                    resuelto["depende_de"] = f["depende_de"]
+                    resuelto["opciones_por"] = municipios_por_estado
+                filtros_resueltos.append(resuelto)
             else:
                 filtros_resueltos.append(f)
         salida.append({
@@ -201,7 +220,12 @@ def listar_reportes_pdf(
 
 
 @router.get("/{clave}")
-def descargar_reporte_pdf(clave: str, request: Request, usuario: dict = Depends(get_current_user)):
+def descargar_reporte_pdf(
+    clave: str,
+    request: Request,
+    usuario: dict = Depends(get_current_user),
+    conn=Depends(get_conn),
+):
     """Genera el PDF del reporte con los filtros que vengan en la URL."""
     reporte = REPORTES_PDF.get(clave.upper())
     if not reporte:
@@ -209,11 +233,30 @@ def descargar_reporte_pdf(clave: str, request: Request, usuario: dict = Depends(
     if usuario["rol"].lower() not in reporte["roles"]:
         raise HTTPException(403, "Tu rol no puede descargar este reporte")
 
-    argumentos = []
+    valores = {}
     for filtro in reporte["filtros"]:
         valor = (request.query_params.get(filtro["nombre"]) or "").strip()
         if valor:
-            argumentos.append(f"{filtro['nombre']}={_validar(filtro, valor)}")
+            valores[filtro["nombre"]] = _validar(filtro, valor)
+
+    # Rango de fechas al revés: Desde no puede ser posterior a Hasta
+    if "P_DESDE" in valores and "P_HASTA" in valores and valores["P_DESDE"] > valores["P_HASTA"]:
+        raise HTTPException(422, "La fecha Desde no puede ser posterior a la fecha Hasta")
+
+    # El municipio tiene que pertenecer al estado elegido
+    for filtro in reporte["filtros"]:
+        padre = filtro.get("depende_de")
+        if padre and filtro["nombre"] in valores and padre in valores:
+            existe = conn.execute(
+                "SELECT 1 FROM municipio WHERE nombre_estado = %s AND nombre_municipio = %s",
+                (valores[padre], valores[filtro["nombre"]]),
+            ).fetchone()
+            if not existe:
+                raise HTTPException(
+                    422, f"El municipio {valores[filtro['nombre']]} no pertenece al estado {valores[padre]}"
+                )
+
+    argumentos = [f"{nombre}={valor}" for nombre, valor in valores.items()]
 
     if not (CARPETA_GENERADOR / "lib").is_dir():
         raise HTTPException(503, "Faltan las librerías de Jaspersoft: corre reportes/generador/descargar_librerias.ps1")

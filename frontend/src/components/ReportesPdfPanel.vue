@@ -4,6 +4,7 @@
 // Para sumar un reporte basta agregarlo en backend/modulo1/reportes_pdf.py.
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { listar_reportes_pdf, obtener_estados, obtener_reporte_pdf } from '../services/modulo1_api.js'
+import SelectorLista from './SelectorLista.vue'
 
 const reportes = ref([])
 const estados = ref([])
@@ -25,6 +26,43 @@ onMounted(async () => {
     mensaje_error.value = `No se pudieron cargar los reportes PDF: ${e.message}`
   }
 })
+
+// Valores de un filtro de lista. Si depende de otro (el municipio depende del
+// estado) y ese otro ya está elegido, solo se ofrecen los que le pertenecen.
+function valores_filtro(reporte, f) {
+  const padre = f.depende_de ? filtros[reporte.clave][f.depende_de] : ''
+  if (padre && f.opciones_por) return f.opciones_por[padre] || []
+  return f.opciones || []
+}
+
+// Opciones de un filtro de lista, con la primera letra en mayúscula
+function opciones_filtro(reporte, f) {
+  return valores_filtro(reporte, f).map((o) => ({ valor: o, etiqueta: String(o).charAt(0).toUpperCase() + String(o).slice(1) }))
+}
+
+// Al cambiar un filtro, se limpian los que dependen de él si ya no tienen sentido
+// (por ejemplo, un municipio que no es del estado recién elegido)
+function al_cambiar_filtro(reporte, f) {
+  for (const hijo of reporte.filtros) {
+    if (hijo.depende_de !== f.nombre) continue
+    const actual = filtros[reporte.clave][hijo.nombre]
+    if (actual && !valores_filtro(reporte, hijo).includes(actual)) filtros[reporte.clave][hijo.nombre] = ''
+  }
+}
+
+// Las fechas Desde / Hasta se limitan entre sí para no armar un rango al revés
+function limite_fecha(reporte, f, lado) {
+  const valores = filtros[reporte.clave]
+  if (lado === 'min' && f.nombre === 'P_HASTA') return valores.P_DESDE || undefined
+  if (lado === 'max' && f.nombre === 'P_DESDE') return valores.P_HASTA || undefined
+  return undefined
+}
+
+function error_de_filtros(reporte) {
+  const { P_DESDE: desde, P_HASTA: hasta } = filtros[reporte.clave]
+  if (desde && hasta && desde > hasta) return 'la fecha Desde no puede ser posterior a la fecha Hasta.'
+  return ''
+}
 
 function limpiar(reporte) {
   for (const f of reporte.filtros) {
@@ -62,6 +100,11 @@ function cerrar_visor() {
 // tipo: 'ver' abre el PDF en la pantalla; 'descargar' lo guarda directo
 async function generar(reporte, tipo) {
   mensaje_error.value = ''
+  const error = error_de_filtros(reporte)
+  if (error) {
+    mensaje_error.value = `${reporte.titulo}: ${error}`
+    return
+  }
   generando.value = reporte.clave
   accion.value = tipo
   try {
@@ -116,15 +159,27 @@ onBeforeUnmount(cerrar_visor)
             </template>
             <template v-else>
               <label>{{ f.etiqueta }}</label>
-              <input v-if="f.tipo === 'fecha'" v-model="filtros[r.clave][f.nombre]" type="date" />
-              <select v-else-if="f.tipo === 'estado'" v-model="filtros[r.clave][f.nombre]">
-                <option value="">Todos</option>
-                <option v-for="e in estados" :key="e" :value="e">{{ e }}</option>
-              </select>
-              <select v-else v-model="filtros[r.clave][f.nombre]">
-                <option value="">Todos</option>
-                <option v-for="o in f.opciones || []" :key="o" :value="o">{{ o.charAt(0).toUpperCase() + o.slice(1) }}</option>
-              </select>
+              <input
+                v-if="f.tipo === 'fecha'"
+                v-model="filtros[r.clave][f.nombre]"
+                type="date"
+                :min="limite_fecha(r, f, 'min')"
+                :max="limite_fecha(r, f, 'max')"
+              />
+              <SelectorLista
+                v-else-if="f.tipo === 'estado'"
+                v-model="filtros[r.clave][f.nombre]"
+                :opciones="estados"
+                placeholder="Todos"
+                @cambio="al_cambiar_filtro(r, f)"
+              />
+              <SelectorLista
+                v-else
+                v-model="filtros[r.clave][f.nombre]"
+                :opciones="opciones_filtro(r, f)"
+                placeholder="Todos"
+                @cambio="al_cambiar_filtro(r, f)"
+              />
             </template>
           </div>
         </div>

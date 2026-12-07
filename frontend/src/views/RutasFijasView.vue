@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -9,8 +10,11 @@ import {
   actualizar_ruta_fija,
   eliminar_ruta_fija,
   adscribir_guia_ruta_fija,
-  desvincular_guia_ruta_fija
+  desvincular_guia_ruta_fija,
+  obtener_paradas
 } from '../services/modulo2_api.js'
+import { obtener_municipios, obtener_todos_los_hitos } from '../services/modulo1_api.js'
+import { getGuias } from '../services/api.js'
 
 const props = defineProps({
   rol_actual: { type: String, default: 'Guía' },
@@ -50,6 +54,58 @@ const formulario_ruta_fija = ref({
   guia: 'Sin guía',
   secuencia_hitos: []
 })
+
+// ---- Listas para elegir en el formulario (en vez de escribir) ----
+const municipios_del_estado = ref([])
+const opciones_nodos = ref([])
+const opciones_guias = ref([])
+
+// Municipios del estado de origen elegido
+watch(
+  () => formulario_ruta_fija.value.estado_origen,
+  async (estado) => {
+    municipios_del_estado.value = []
+    if (!estado) return
+    try {
+      const lista = (await obtener_municipios(estado)).map((m) => m.nombre_municipio)
+      if (formulario_ruta_fija.value.estado_origen !== estado) return
+      municipios_del_estado.value = lista
+      if (!lista.includes(formulario_ruta_fija.value.municipio_origen)) formulario_ruta_fija.value.municipio_origen = ''
+    } catch {
+      municipios_del_estado.value = []
+    }
+  },
+  { immediate: true }
+)
+
+// Hitos y paradas que se pueden añadir a la secuencia, y guías registrados
+async function cargar_listas_formulario() {
+  const [hitos, paradas] = await Promise.all([
+    obtener_todos_los_hitos().catch(() => []),
+    obtener_paradas().catch(() => [])
+  ])
+  opciones_nodos.value = [
+    ...hitos.map((h) => ({ valor: h.nombre, etiqueta: h.nombre, detalle: `Hito · ${h.nombre_municipio || ''}, ${h.nombre_estado || ''}` })),
+    ...paradas.map((pa) => ({ valor: pa.nombre, etiqueta: pa.nombre, detalle: `Parada · ${pa.nombre_via || pa.modalidad || ''}` }))
+  ].sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'))
+
+  try {
+    const guias = []
+    for (let pagina = 1; pagina <= 20; pagina++) {
+      const resp = await getGuias({ page: pagina, page_size: 50 })
+      const items = resp.items || []
+      guias.push(...items)
+      if (!items.length || guias.length >= (resp.total ?? guias.length)) break
+    }
+    opciones_guias.value = guias.map((g) => ({
+      valor: g.id_usuario,
+      etiqueta: `${g.nombre || ''} ${g.apellido || ''}`.trim() || g.id_usuario,
+      detalle: g.id_usuario
+    }))
+  } catch {
+    opciones_guias.value = []
+  }
+}
 
 function mostrar_alerta(mensaje, tipo = 'ok') {
   mensaje_alerta_rutas.value = mensaje
@@ -170,6 +226,7 @@ const rutas_filtradas_vista = computed(() => {
 
 const {
   searchQuery: busqueda_rutas,
+  searchOptions: opciones_busqueda_rutas,
   page: pagina_rutas,
   pageSize: tamano_pagina_rutas,
   totalItems: total_rutas,
@@ -188,6 +245,7 @@ const {
     'semaforo',
     (r) => (r.guias_adscritos || []).join(' '),
   ],
+  optionFields: ['nombre', 'estado_origen', 'municipio_origen', 'dificultad', 'semaforo', (r) => r.guias_adscritos || []],
   initialSortKey: 'nombre',
   initialPageSize: 5,
 })
@@ -222,7 +280,10 @@ async function desvincularme_boton(ruta) {
   }
 }
 
-onMounted(cargar_rutas_fijas)
+onMounted(() => {
+  cargar_rutas_fijas()
+  if (rol_normalizado.value === 'institucion') cargar_listas_formulario()
+})
 </script>
 
 <template>
@@ -247,12 +308,7 @@ onMounted(cargar_rutas_fijas)
         <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <h3 style="margin: 0;">Rutas fijas</h3>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <input
-              v-model="busqueda_rutas"
-              type="text"
-              placeholder="Buscar ruta, estado, guía..."
-              style="padding: 6px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px; min-width: 210px;"
-            />
+            <SelectorLista v-model="busqueda_rutas" :opciones="opciones_busqueda_rutas" placeholder="Elegir de la lista: ruta, estado, guía" compacto style="min-width: 210px;" />
             <button
               v-if="rol_normalizado === 'guia'"
               class="btn o"
@@ -385,7 +441,13 @@ onMounted(cargar_rutas_fijas)
 
             <div>
               <label>Municipio de origen *</label>
-              <input v-model="formulario_ruta_fija.municipio_origen" type="text" placeholder="Libertador" required />
+              <SelectorLista
+                v-model="formulario_ruta_fija.municipio_origen"
+                :opciones="municipios_del_estado"
+                placeholder="Elegir municipio…"
+                texto_vacio=""
+                requerido
+              />
             </div>
 
             <div>
@@ -409,7 +471,12 @@ onMounted(cargar_rutas_fijas)
 
             <div>
               <label>Guía asignado</label>
-              <input v-model="formulario_ruta_fija.guia" type="text" placeholder="Sin guía" />
+              <SelectorLista
+                v-model="formulario_ruta_fija.guia"
+                :opciones="opciones_guias"
+                placeholder="Sin guía"
+                texto_vacio="Sin guía"
+              />
             </div>
 
             <!-- Secuencia de hitos -->
@@ -421,12 +488,13 @@ onMounted(cargar_rutas_fijas)
                 <span style="cursor: pointer; color: #C70D0E; font-size: 11px;" @click="quitar_hito_secuencia(idx)">✕</span>
               </div>
               <div class="row" style="gap: 6px; margin-top: 6px;">
-                <input
+                <SelectorLista
                   v-model="nuevo_hito_secuencia"
-                  type="text"
-                  placeholder="Nombre de hito o parada a añadir…"
+                  :opciones="opciones_nodos"
+                  placeholder="Elegir hito o parada a añadir…"
+                  texto_vacio=""
                   style="flex: 1;"
-                  @keydown.enter.prevent="agregar_hito_secuencia"
+                  @cambio="agregar_hito_secuencia"
                 />
                 <button type="button" class="btn o" style="padding: 7px 10px; font-size: 11px;" @click="agregar_hito_secuencia">
                   + Añadir
