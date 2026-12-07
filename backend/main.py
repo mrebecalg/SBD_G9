@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import get_db
 from modulo1 import router as router_modulo1
+from app.modules.movilidad.router import router as movilidad_router
 from app.modules.usuarios.credenciales import router as credenciales_router
 from app.modules.usuarios.evaluaciones import router as evaluaciones_router
 from app.modules.usuarios.experiencias import router as experiencias_router
@@ -29,6 +30,9 @@ app.include_router(experiencias_router)
 app.include_router(credenciales_router)
 app.include_router(evaluaciones_router)
 app.include_router(reportes_router)
+
+# Módulo 2 · Movilidad y rutas (Ariana)
+app.include_router(movilidad_router)
 
 
 @app.get("/")

@@ -5,10 +5,17 @@ import CredencialesView from './views/CredencialesView.vue'
 import EvaluacionView from './views/EvaluacionView.vue'
 import ExperienciasView from './views/ExperienciasView.vue'
 import GuiasView from './views/GuiasView.vue'
+import IncidenciasView from './views/IncidenciasView.vue'
 import LoginView from './views/LoginView.vue'
+import RecorridosView from './views/RecorridosView.vue'
 import RegisterProfileView from './views/RegisterProfileView.vue'
 import ReportesView from './views/ReportesView.vue'
+import RouteBuilderView from './views/RouteBuilderView.vue'
+import RutasExplorarView from './views/RutasExplorarView.vue'
+import RutasFijasView from './views/RutasFijasView.vue'
+import ServiciosEtaView from './views/ServiciosEtaView.vue'
 import ValoracionesView from './views/ValoracionesView.vue'
+import ViasParadasView from './views/ViasParadasView.vue'
 import { getMe, getSession, logout, setOnUnauthorized } from './services/api.js'
 
 const pantalla_actual = ref('login')
@@ -198,7 +205,58 @@ onMounted(async () => {
       @cerrar_sesion="cerrar_sesion_usuario"
     />
 
-    <!-- 8. Placeholders de Módulos 1 y 2 en integración -->
+    <!-- 8. Vistas de Módulo 2 (Movilidad) -->
+    <RutasExplorarView
+      v-else-if="pantalla_actual === 'explorar'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <RouteBuilderView
+      v-else-if="pantalla_actual === 'rutas' || pantalla_actual === 'ruta-builder'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <RutasFijasView
+      v-else-if="pantalla_actual === 'rutas-fijas'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <RecorridosView
+      v-else-if="pantalla_actual === 'recorridos'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <ViasParadasView
+      v-else-if="pantalla_actual === 'vias-paradas'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <ServiciosEtaView
+      v-else-if="pantalla_actual === 'servicios-eta'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <IncidenciasView
+      v-else-if="pantalla_actual === 'incidencias'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+
+    <!-- 9. Placeholders de Módulo 1 en integración -->
     <ModuloPendiente
       v-else
       :rol_actual="rol_activo.nombre"

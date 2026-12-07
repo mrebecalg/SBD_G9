@@ -39,6 +39,11 @@ const sesion_usuario = inject('sesion_usuario', ref(null))
 const MENU_POR_ROL = {
   visitante: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'rutas-fijas', label: 'Rutas Fijas' },
+    { id: 'ruta-builder', label: 'Mi Ruta' },
+    { id: 'recorridos', label: 'Recorridos' },
+    { id: 'vias-paradas', label: 'Vías y Paradas' },
+    { id: 'incidencias', label: 'Incidencias' },
     { id: 'guias', label: 'Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Mis Credenciales' },
@@ -48,6 +53,9 @@ const MENU_POR_ROL = {
   ],
   guia: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'rutas-fijas', label: 'Rutas Fijas' },
+    { id: 'vias-paradas', label: 'Vías y Paradas' },
+    { id: 'incidencias', label: 'Incidencias' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
@@ -55,6 +63,7 @@ const MENU_POR_ROL = {
   ],
   comercio: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'rutas-fijas', label: 'Rutas Fijas' },
     { id: 'guias', label: 'Guías Aliados' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar Credenciales' },
@@ -63,6 +72,9 @@ const MENU_POR_ROL = {
   ],
   institucion: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'rutas-fijas', label: 'Rutas Fijas' },
+    { id: 'vias-paradas', label: 'Vías y Paradas' },
+    { id: 'incidencias', label: 'Incidencias' },
     { id: 'guias', label: 'Padrón de Guías' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Credenciales' },
@@ -127,17 +139,6 @@ const color_texto_salir = computed(() => {
         <span>RutasVenezuela</span>
       </div>
 
-      <nav class="nav-rol">
-        <span
-          v-for="item in items_menu"
-          :key="item.id"
-          :class="{ active: pestana_activa === item.id }"
-          @click="emit('navegar', item.id)"
-        >
-          {{ item.label }}
-        </span>
-      </nav>
-
       <div class="row" style="gap: 10px; align-items: center;">
         <template v-if="esta_autenticado">
           <span class="usuario_id_badge" :title="`Sesión activa: ${id_usuario_real}`">
@@ -166,14 +167,33 @@ const color_texto_salir = computed(() => {
       </div>
     </header>
 
-    <div class="pg">
-      <div v-if="titulo_vista" style="margin-bottom: 24px;">
-        <div v-if="ceja_texto" class="eb">{{ ceja_texto }}</div>
-        <h2>{{ titulo_vista }}</h2>
-        <p v-if="subtitulo_vista" class="sub">{{ subtitulo_vista }}</p>
-      </div>
+    <div class="shell-body">
+      <aside class="sidebar">
+        <div class="sidebar-head">Menú · {{ nombre_rol_mostrar }}</div>
+        <nav class="nav-lateral">
+          <button
+            v-for="item in items_menu"
+            :key="item.id"
+            type="button"
+            class="nav-item"
+            :class="{ active: pestana_activa === item.id }"
+            @click="emit('navegar', item.id)"
+          >
+            <span class="nav-dot" aria-hidden="true"></span>
+            <span>{{ item.label }}</span>
+          </button>
+        </nav>
+      </aside>
 
-      <slot />
+      <div class="pg shell-main">
+        <div v-if="titulo_vista" style="margin-bottom: 24px;">
+          <div v-if="ceja_texto" class="eb">{{ ceja_texto }}</div>
+          <h2>{{ titulo_vista }}</h2>
+          <p v-if="subtitulo_vista" class="sub">{{ subtitulo_vista }}</p>
+        </div>
+
+        <slot />
+      </div>
     </div>
   </div>
 </template>
@@ -186,10 +206,96 @@ const color_texto_salir = computed(() => {
   flex-direction: column;
   background: #fff;
 }
-.nav-rol {
+.shell-body {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  background: #fafbfc;
+}
+.sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid #e6dfd3;
+  padding: 18px 12px;
+}
+.sidebar-head {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7c6a58;
+  padding: 0 12px 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #f1ebe0;
+}
+.nav-lateral {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #3d2c1e;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.nav-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  flex-shrink: 0;
+  transition: background 0.15s, transform 0.15s;
+}
+.nav-item:hover {
+  background: #f5efe6;
+  color: #1f140b;
+}
+.nav-item:hover .nav-dot {
+  background: var(--ac, #0b54b8);
+}
+.nav-item.active {
+  background: var(--ac, #0b54b8);
+  color: var(--on, #ffffff);
+  box-shadow: 0 2px 8px rgba(11, 84, 184, 0.18);
+}
+.nav-item.active .nav-dot {
+  background: var(--bd, #facc15);
+  transform: scale(1.2);
+}
+.shell-main {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  padding: 24px 28px 40px;
+}
+@media (max-width: 820px) {
+  .shell-body {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .nav-lateral {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .nav-item {
+    width: auto;
+  }
 }
 .usuario_id_badge {
   font-size: 12px;
