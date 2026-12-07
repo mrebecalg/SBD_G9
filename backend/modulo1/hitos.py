@@ -6,7 +6,6 @@ Sin triggers ni funciones en la base: las reglas de varias filas
 misma transacción; las de una fila (CHECK, UNIQUE, FK) las hace la base."""
 from datetime import date, datetime, time
 from decimal import Decimal
-from math import cos, radians, sqrt
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -328,42 +327,21 @@ def borrar_anclaje(id_anclaje: int, conn=Depends(get_conn)):
 
 # --------------------------------------------------- realidad aumentada (C5)
 @router.get("/ar/cercanos")
-def anclajes_cercanos(lat: Decimal, lon: Decimal, elev: Decimal | None = None,
+def anclajes_cercanos(lat: Decimal = Query(..., ge=-90, le=90), lon: Decimal = Query(..., ge=-180, le=180),
+                      elev: Decimal | None = None,
                       radio: Decimal = Query(500, gt=0, le=5000), conn=Depends(get_conn)):
     """Consulta 5 del enunciado: recursos 3D a menos de `radio` metros de una
-    posición. Dice además si el usuario ya está dentro del radio de
-    activación de cada uno. La base filtra por una caja aproximada
-    (1° de latitud ≈ 111 km) y aquí se calcula la distancia exacta."""
-    dlat = float(radio) / 111_000
-    dlon = float(radio) / (111_000 * max(cos(radians(float(lat))), 0.01))
-    candidatos = conn.execute(
-        """SELECT a.id_anclaje, a.id_recurso_3d, h.id_hito, h.nombre AS nombre_hito,
-                  a.latitud, a.longitud, a.radio_activacion, h.elevacion,
-                  a.altitud_suelo, a.azimut, a.inclinacion, a.rotacion, a.escala
-             FROM punto_anclaje a
-             JOIN hito_turistico h ON h.id_hito = a.id_hito
-            WHERE a.latitud  BETWEEN %s AND %s
-              AND a.longitud BETWEEN %s AND %s
-              AND h.estado <> 'cerrado permanentemente'""",
-        (float(lat) - dlat, float(lat) + dlat, float(lon) - dlon, float(lon) + dlon),
-    ).fetchall()
-
-    resultado = []
-    for a in candidatos:
-        # distancia 3D aproximada: horizontal (Haversine) + diferencia de altura
-        horizontal = reglas.distancia_m(lat, lon, a["latitud"], a["longitud"])
-        altura = float(elev if elev is not None else a["elevacion"]) - float(a["elevacion"] + a["altitud_suelo"])
-        dist = sqrt(horizontal ** 2 + altura ** 2)
-        if dist <= float(radio):
-            resultado.append({
-                "id_anclaje": a["id_anclaje"], "id_recurso_3d": a["id_recurso_3d"],
-                "id_hito": a["id_hito"], "nombre_hito": a["nombre_hito"],
-                "distancia_m": round(dist, 1),
-                "dentro_de_activacion": dist <= float(a["radio_activacion"]),
-                "altitud_suelo": a["altitud_suelo"], "azimut": a["azimut"],
-                "inclinacion": a["inclinacion"], "rotacion": a["rotacion"], "escala": a["escala"],
-            })
-    return sorted(resultado, key=lambda x: x["distancia_m"])
+    posición, y si el usuario ya está dentro del radio de activación de cada uno.
+    Todo el cálculo lo hace la base con fn_anclajes_cercanos
+    (database/territorio/06_procedimientos_territorio.sql): filtro por caja
+    aproximada, distancia Haversine (fn_distancia_m) más la diferencia de altura,
+    sin hitos cerrados permanentemente y ordenado del más cercano al más lejano."""
+    try:
+        return conn.execute(
+            "SELECT * FROM fn_anclajes_cercanos(%s, %s, %s, %s)", (lat, lon, elev, radio)
+        ).fetchall()
+    except Error as e:
+        raise error_bd(e)
 
 
 # ------------------------------------------------- valor agregado: abiertos ahora
