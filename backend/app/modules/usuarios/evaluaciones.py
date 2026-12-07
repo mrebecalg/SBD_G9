@@ -179,10 +179,18 @@ def lugares_elegibles(
                   AND r.nombre_ruta IS NOT NULL
                   AND r.nombre_estado_origen IS NOT NULL
                   AND r.nombre_municipio_origen IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM evaluacion e
+                      WHERE e.id_usuario_visitante = %s
+                        AND e.nombre_ruta = r.nombre_ruta
+                        AND e.nombre_estado_origen = r.nombre_estado_origen
+                        AND e.nombre_municipio_origen = r.nombre_municipio_origen
+                  )
                 GROUP BY r.nombre_ruta, r.nombre_estado_origen, r.nombre_municipio_origen
                 ORDER BY r.nombre_ruta;
                 """,
-                (uid,),
+                (uid, uid),
             )
             rutas = [_serializar_fila(dict(r)) for r in cur.fetchall()]
 
@@ -199,10 +207,16 @@ def lugares_elegibles(
                   AND r.fecha_hora_fin IS NOT NULL
                   AND r.fecha_hora_fin::date <= CURRENT_DATE
                   AND r.id_hito IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM evaluacion e
+                      WHERE e.id_usuario_visitante = %s
+                        AND e.id_hito = h.id_hito
+                  )
                 GROUP BY h.id_hito, h.nombre
                 ORDER BY h.nombre;
                 """,
-                (uid,),
+                (uid, uid),
             )
             hitos = [_serializar_fila(dict(h)) for h in cur.fetchall()]
     except psycopg2.Error as exc:
@@ -284,9 +298,46 @@ def crear_evaluacion(
     )
     fecha_emision = payload.fecha_emision or date.today()
     uid = current_user["id_usuario"]
+    nombre_ruta_limpio = payload.nombre_ruta.strip() if payload.nombre_ruta else None
+    estado_limpio = payload.nombre_estado_origen.strip() if payload.nombre_estado_origen else None
+    municipio_limpio = payload.nombre_municipio_origen.strip() if payload.nombre_municipio_origen else None
 
     try:
         with conn.cursor() as cur:
+            # Impedir más de una evaluación del mismo visitante para el mismo hito o ruta
+            if payload.id_hito is not None:
+                cur.execute(
+                    """
+                    SELECT 1
+                    FROM evaluacion
+                    WHERE id_usuario_visitante = %s
+                      AND id_hito = %s
+                    LIMIT 1;
+                    """,
+                    (uid, payload.id_hito),
+                )
+            elif nombre_ruta_limpio is not None:
+                cur.execute(
+                    """
+                    SELECT 1
+                    FROM evaluacion
+                    WHERE id_usuario_visitante = %s
+                      AND nombre_ruta = %s
+                      AND nombre_estado_origen = %s
+                      AND nombre_municipio_origen = %s
+                    LIMIT 1;
+                    """,
+                    (uid, nombre_ruta_limpio, estado_limpio, municipio_limpio),
+                )
+            else:
+                cur.execute("SELECT 1 WHERE FALSE;")
+
+            if cur.fetchone():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Ya emitiste una evaluación para este destino. Solo se permite una reseña por hito o ruta.",
+                )
+
             cur.execute(
                 """
                 INSERT INTO evaluacion (
@@ -310,9 +361,9 @@ def crear_evaluacion(
                     fecha_emision,
                     payload.recorrido_verificado,
                     uid,
-                    payload.nombre_ruta.strip() if payload.nombre_ruta else None,
-                    payload.nombre_estado_origen.strip() if payload.nombre_estado_origen else None,
-                    payload.nombre_municipio_origen.strip() if payload.nombre_municipio_origen else None,
+                    nombre_ruta_limpio,
+                    estado_limpio,
+                    municipio_limpio,
                     payload.id_hito,
                 ),
             )

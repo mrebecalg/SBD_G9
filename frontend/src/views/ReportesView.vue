@@ -2,8 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
 import TablePagination from '../components/TablePagination.vue'
+import ReportesPdfPanel from '../components/ReportesPdfPanel.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import { getMisInsignias, getReportesModulo3 } from '../services/api.js'
+import {
+  obtener_rutas_fijas,
+  obtener_incidencias,
+  obtener_monitor_transbordo,
+} from '../services/modulo2_api.js'
 
 defineProps({
   rol_actual: { type: String, default: 'Visitante' },
@@ -19,8 +25,24 @@ const filtros = reactive({
 
 const reporte = ref(null)
 const insignias = ref(null)
+const mov_rutas = ref([])
+const mov_incidencias = ref([])
+const mov_alertas_transbordo = ref([])
 const cargando = ref(false)
 const err_msg = ref('')
+
+const tabla_mov_rutas = useDataTable(mov_rutas, {
+  searchFields: ['nombre', 'estado_origen', 'municipio_origen', 'dificultad', 'semaforo'],
+  initialSortKey: 'nombre',
+  initialPageSize: 5,
+})
+
+const tabla_mov_inc = useDataTable(mov_incidencias, {
+  searchFields: ['id', 'elemento', 'tipo_afectado', 'severidad', 'estado'],
+  initialSortKey: 'id',
+  initialSortDir: 'desc',
+  initialPageSize: 5,
+})
 
 const rol = computed(() => reporte.value?.rol || '')
 const kpis = computed(() => reporte.value?.kpis || {})
@@ -318,7 +340,21 @@ function imprimirReporte() {
   window.print()
 }
 
-onMounted(cargarReporte)
+async function cargarMovilidadReportes() {
+  const [rRutas, rInc, rMon] = await Promise.allSettled([
+    obtener_rutas_fijas(),
+    obtener_incidencias(),
+    obtener_monitor_transbordo(),
+  ])
+  if (rRutas.status === 'fulfilled') mov_rutas.value = rRutas.value || []
+  if (rInc.status === 'fulfilled') mov_incidencias.value = rInc.value || []
+  if (rMon.status === 'fulfilled') mov_alertas_transbordo.value = rMon.value?.alertas || []
+}
+
+onMounted(() => {
+  cargarReporte()
+  cargarMovilidadReportes()
+})
 </script>
 
 <template>
@@ -358,6 +394,9 @@ onMounted(cargarReporte)
         </div>
       </div>
     </form>
+
+    <!-- Reportes de Jaspersoft en PDF (Módulo 1, Andrés) -->
+    <ReportesPdfPanel />
 
     <div v-if="err_msg" class="alerta_error">{{ err_msg }}</div>
     <div v-else-if="cargando && !reporte" class="c" style="padding: 28px; text-align: center;">
@@ -798,6 +837,108 @@ onMounted(cargarReporte)
         </div>
       </template>
     </template>
+
+    <!-- Reportes de Movilidad (Módulo 2) -->
+    <div style="margin-top: 24px;">
+      <div class="c" style="padding: 18px; margin-bottom: 18px;">
+        <div class="tabla-header">
+          <div>
+            <h3 style="margin: 0;">Reporte de Rutas Fijas y Semáforo de Seguridad</h3>
+            <small style="color: #7c6a58;">
+              Paradas bloqueadas por cierre vial: <b>{{ mov_alertas_transbordo.length }}</b>
+            </small>
+          </div>
+          <input
+            v-model="tabla_mov_rutas.searchQuery.value"
+            type="text"
+            class="no-print"
+            placeholder="Buscar ruta, estado, semáforo..."
+          />
+        </div>
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th class="ordenable" @click="tabla_mov_rutas.toggleSort('nombre')">Ruta <span class="sort-ind">{{ tabla_mov_rutas.sortIndicator('nombre') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_rutas.toggleSort('estado_origen')">Origen <span class="sort-ind">{{ tabla_mov_rutas.sortIndicator('estado_origen') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_rutas.toggleSort('dificultad')">Dificultad <span class="sort-ind">{{ tabla_mov_rutas.sortIndicator('dificultad') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_rutas.toggleSort('semaforo')">Semáforo <span class="sort-ind">{{ tabla_mov_rutas.sortIndicator('semaforo') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_rutas.toggleSort('incidencias_activas')">Incidencias Activas <span class="sort-ind">{{ tabla_mov_rutas.sortIndicator('incidencias_activas') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_rutas.toggleSort('promedio_seguridad')">Seguridad Prom. <span class="sort-ind">{{ tabla_mov_rutas.sortIndicator('promedio_seguridad') }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!tabla_mov_rutas.paginatedRows.value.length">
+              <td colspan="6" class="celda-centro">Sin rutas registradas.</td>
+            </tr>
+            <tr v-for="r in tabla_mov_rutas.paginatedRows.value" :key="r.id">
+              <td><strong>{{ r.nombre }}</strong></td>
+              <td>{{ r.municipio_origen }}, {{ r.estado_origen }}</td>
+              <td>{{ r.dificultad }}</td>
+              <td><strong>{{ r.semaforo || 'Verde' }}</strong></td>
+              <td>{{ r.incidencias_activas ?? 0 }}</td>
+              <td>{{ r.promedio_seguridad != null ? `${r.promedio_seguridad} / 5` : 'Sin reseñas' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <TablePagination
+          :page="tabla_mov_rutas.page.value"
+          :page-size="tabla_mov_rutas.pageSize.value"
+          :total-items="tabla_mov_rutas.totalItems.value"
+          :total-pages="tabla_mov_rutas.totalPages.value"
+          :start-item="tabla_mov_rutas.startItem.value"
+          :end-item="tabla_mov_rutas.endItem.value"
+          @update:page="(p) => (tabla_mov_rutas.page.value = p)"
+          @update:page-size="(s) => (tabla_mov_rutas.pageSize.value = s)"
+        />
+      </div>
+
+      <div class="c" style="padding: 18px;">
+        <div class="tabla-header">
+          <h3 style="margin: 0;">Reporte de Incidencias en Vías e Hitos</h3>
+          <input
+            v-model="tabla_mov_inc.searchQuery.value"
+            type="text"
+            class="no-print"
+            placeholder="Buscar elemento, severidad, estado..."
+          />
+        </div>
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th class="ordenable" @click="tabla_mov_inc.toggleSort('id')">N.º <span class="sort-ind">{{ tabla_mov_inc.sortIndicator('id') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_inc.toggleSort('elemento')">Elemento <span class="sort-ind">{{ tabla_mov_inc.sortIndicator('elemento') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_inc.toggleSort('tipo_afectado')">Tipo <span class="sort-ind">{{ tabla_mov_inc.sortIndicator('tipo_afectado') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_inc.toggleSort('severidad')">Severidad <span class="sort-ind">{{ tabla_mov_inc.sortIndicator('severidad') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_inc.toggleSort('estado')">Estado <span class="sort-ind">{{ tabla_mov_inc.sortIndicator('estado') }}</span></th>
+              <th class="ordenable" @click="tabla_mov_inc.toggleSort('fecha_estimada_resolucion')">Resolución Est. <span class="sort-ind">{{ tabla_mov_inc.sortIndicator('fecha_estimada_resolucion') }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!tabla_mov_inc.paginatedRows.value.length">
+              <td colspan="6" class="celda-centro">Sin incidencias registradas.</td>
+            </tr>
+            <tr v-for="i in tabla_mov_inc.paginatedRows.value" :key="i.id">
+              <td><strong>#{{ i.id }}</strong></td>
+              <td>{{ i.elemento }}</td>
+              <td>{{ i.tipo_afectado }}</td>
+              <td>{{ i.severidad }}</td>
+              <td>{{ i.estado }}</td>
+              <td>{{ i.fecha_estimada_resolucion || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <TablePagination
+          :page="tabla_mov_inc.page.value"
+          :page-size="tabla_mov_inc.pageSize.value"
+          :total-items="tabla_mov_inc.totalItems.value"
+          :total-pages="tabla_mov_inc.totalPages.value"
+          :start-item="tabla_mov_inc.startItem.value"
+          :end-item="tabla_mov_inc.endItem.value"
+          @update:page="(p) => (tabla_mov_inc.page.value = p)"
+          @update:page-size="(s) => (tabla_mov_inc.pageSize.value = s)"
+        />
+      </div>
+    </div>
   </FrameShell>
 </template>
 

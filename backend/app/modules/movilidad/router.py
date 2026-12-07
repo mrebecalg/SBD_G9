@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.core.database import get_db
+from app.core.security import get_current_user, require_roles
 
 router = APIRouter(tags=["Movilidad"])
 
@@ -111,72 +112,57 @@ def _cargar_rutas_fijas(cur) -> List[dict]:
     cur.execute(
         """
         SELECT r.nombre, r.duracion_estimada, r.dificultad, r.estado,
-               r.hora_recomendada, r.nombre_estado_origen, r.nombre_municipio_origen
+               r.hora_recomendada, r.nombre_estado_origen, r.nombre_municipio_origen,
+               COALESCE(ARRAY(
+                   SELECT gar.id_usuario_guia FROM guia_acompana_ruta gar
+                   WHERE gar.nombre_ruta = r.nombre
+                     AND gar.nombre_estado_origen = r.nombre_estado_origen
+                     AND gar.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY gar.id_usuario_guia
+               ), ARRAY[]::VARCHAR[]) AS guias_adscritos,
+               COALESCE(ARRAY(
+                   SELECT COALESCE(h.nombre, p.nombre)
+                   FROM ruta_incluye ri
+                   LEFT JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                   LEFT JOIN parada p ON p.codigo_oficial = ri.codigo_oficial_parada
+                   WHERE ri.nombre_ruta = r.nombre
+                     AND ri.nombre_estado_origen = r.nombre_estado_origen
+                     AND ri.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY ri.orden
+               ), ARRAY[]::VARCHAR[]) AS secuencia_hitos,
+               COALESCE(ARRAY(
+                   SELECT p.nombre
+                   FROM ruta_usa_parada ru
+                   JOIN parada p ON p.codigo_oficial = ru.codigo_oficial_parada
+                   WHERE ru.nombre_ruta = r.nombre
+                     AND ru.nombre_estado_origen = r.nombre_estado_origen
+                     AND ru.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY p.nombre
+               ), ARRAY[]::VARCHAR[]) AS paradas_usadas,
+               COALESCE(ARRAY(
+                   SELECT rv.id_via FROM ruta_recorre_via rv
+                   WHERE rv.nombre_ruta = r.nombre
+                     AND rv.nombre_estado_origen = r.nombre_estado_origen
+                     AND rv.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY rv.id_via
+               ), ARRAY[]::INTEGER[]) AS vias_recorridas,
+               sem.semaforo, sem.incidencias_activas, sem.incidencias_criticas, sem.promedio_seguridad
         FROM ruta_fija rf
         JOIN ruta r
           ON r.nombre = rf.nombre_ruta
          AND r.nombre_estado_origen = rf.nombre_estado_origen
          AND r.nombre_municipio_origen = rf.nombre_municipio_origen
+        LEFT JOIN LATERAL public.fn_semaforo_ruta(
+            r.nombre, r.nombre_estado_origen, r.nombre_municipio_origen
+        ) sem ON true
         ORDER BY r.nombre_estado_origen, r.nombre_municipio_origen, r.nombre;
         """
     )
     rutas = cur.fetchall()
     resultado = []
     for idx, r in enumerate(rutas, start=1):
-        key = (r["nombre"], r["nombre_estado_origen"], r["nombre_municipio_origen"])
-
-        cur.execute(
-            """
-            SELECT id_usuario_guia FROM guia_acompana_ruta
-            WHERE nombre_ruta = %s AND nombre_estado_origen = %s AND nombre_municipio_origen = %s
-            ORDER BY id_usuario_guia;
-            """,
-            key,
-        )
-        guias = [g["id_usuario_guia"] for g in cur.fetchall()]
-
-        cur.execute(
-            """
-            SELECT ri.orden, h.nombre AS nombre_hito, p.nombre AS nombre_parada
-            FROM ruta_incluye ri
-            LEFT JOIN hito_turistico h ON h.id_hito = ri.id_hito
-            LEFT JOIN parada p ON p.codigo_oficial = ri.codigo_oficial_parada
-            WHERE ri.nombre_ruta = %s AND ri.nombre_estado_origen = %s AND ri.nombre_municipio_origen = %s
-            ORDER BY ri.orden;
-            """,
-            key,
-        )
-        secuencia = [
-            item["nombre_hito"] or item["nombre_parada"]
-            for item in cur.fetchall()
-            if (item["nombre_hito"] or item["nombre_parada"])
-        ]
-
-        cur.execute(
-            """
-            SELECT p.nombre
-            FROM ruta_usa_parada ru
-            JOIN parada p ON p.codigo_oficial = ru.codigo_oficial_parada
-            WHERE ru.nombre_ruta = %s AND ru.nombre_estado_origen = %s AND ru.nombre_municipio_origen = %s
-            ORDER BY p.nombre;
-            """,
-            key,
-        )
-        paradas_usadas = [p["nombre"] for p in cur.fetchall()]
-
-        cur.execute(
-            """
-            SELECT id_via FROM ruta_recorre_via
-            WHERE nombre_ruta = %s AND nombre_estado_origen = %s AND nombre_municipio_origen = %s
-            ORDER BY id_via;
-            """,
-            key,
-        )
-        vias_recorridas = [v["id_via"] for v in cur.fetchall()]
-
-        cur.execute("SELECT * FROM public.fn_semaforo_ruta(%s, %s, %s);", key)
-        sem = cur.fetchone() or {}
-
+        guias = list(r["guias_adscritos"] or [])
+        secuencia = [x for x in (r["secuencia_hitos"] or []) if x]
         dur_h = round(r["duracion_estimada"] / 60.0, 1)
         resultado.append(
             {
@@ -192,14 +178,14 @@ def _cargar_rutas_fijas(cur) -> List[dict]:
                 "guia": guias[0] if guias else "Sin guía",
                 "guias_adscritos": guias,
                 "secuencia_hitos": secuencia,
-                "paradas_usadas": paradas_usadas,
-                "vias_recorridas": vias_recorridas,
-                "semaforo": sem.get("semaforo", "Verde"),
-                "incidencias_activas": int(sem.get("incidencias_activas") or 0),
-                "incidencias_criticas": int(sem.get("incidencias_criticas") or 0),
+                "paradas_usadas": list(r["paradas_usadas"] or []),
+                "vias_recorridas": list(r["vias_recorridas"] or []),
+                "semaforo": r.get("semaforo") or "Verde",
+                "incidencias_activas": int(r.get("incidencias_activas") or 0),
+                "incidencias_criticas": int(r.get("incidencias_criticas") or 0),
                 "promedio_seguridad": (
-                    float(sem["promedio_seguridad"])
-                    if sem.get("promedio_seguridad") is not None
+                    float(r["promedio_seguridad"])
+                    if r.get("promedio_seguridad") is not None
                     else None
                 ),
             }
@@ -212,7 +198,31 @@ def _cargar_rutas_dinamicas(cur) -> List[dict]:
         """
         SELECT r.nombre, r.duracion_estimada, r.dificultad, r.estado,
                r.hora_recomendada, r.nombre_estado_origen, r.nombre_municipio_origen,
-               rd.fecha_visita, rd.id_usuario_creador
+               rd.fecha_visita, rd.id_usuario_creador,
+               COALESCE(ARRAY(
+                   SELECT dp.preferencia_transporte FROM dinamica_preferencia dp
+                   WHERE dp.nombre_ruta = r.nombre
+                     AND dp.nombre_estado_origen = r.nombre_estado_origen
+                     AND dp.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY dp.preferencia_transporte
+               ), ARRAY[]::VARCHAR[]) AS transporte,
+               COALESCE(ARRAY(
+                   SELECT COALESCE(h.nombre, p.nombre)
+                   FROM ruta_incluye ri
+                   LEFT JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                   LEFT JOIN parada p ON p.codigo_oficial = ri.codigo_oficial_parada
+                   WHERE ri.nombre_ruta = r.nombre
+                     AND ri.nombre_estado_origen = r.nombre_estado_origen
+                     AND ri.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY ri.orden
+               ), ARRAY[]::VARCHAR[]) AS hitos,
+               COALESCE(ARRAY(
+                   SELECT rv.id_via FROM ruta_recorre_via rv
+                   WHERE rv.nombre_ruta = r.nombre
+                     AND rv.nombre_estado_origen = r.nombre_estado_origen
+                     AND rv.nombre_municipio_origen = r.nombre_municipio_origen
+                   ORDER BY rv.id_via
+               ), ARRAY[]::INTEGER[]) AS vias_recorridas
         FROM ruta_dinamica rd
         JOIN ruta r
           ON r.nombre = rd.nombre_ruta
@@ -224,45 +234,7 @@ def _cargar_rutas_dinamicas(cur) -> List[dict]:
     rutas = cur.fetchall()
     resultado = []
     for idx, r in enumerate(rutas, start=1):
-        key = (r["nombre"], r["nombre_estado_origen"], r["nombre_municipio_origen"])
-
-        cur.execute(
-            """
-            SELECT preferencia_transporte FROM dinamica_preferencia
-            WHERE nombre_ruta = %s AND nombre_estado_origen = %s AND nombre_municipio_origen = %s
-            ORDER BY preferencia_transporte;
-            """,
-            key,
-        )
-        transporte = [t["preferencia_transporte"] for t in cur.fetchall()]
-
-        cur.execute(
-            """
-            SELECT ri.orden, h.nombre AS nombre_hito, p.nombre AS nombre_parada
-            FROM ruta_incluye ri
-            LEFT JOIN hito_turistico h ON h.id_hito = ri.id_hito
-            LEFT JOIN parada p ON p.codigo_oficial = ri.codigo_oficial_parada
-            WHERE ri.nombre_ruta = %s AND ri.nombre_estado_origen = %s AND ri.nombre_municipio_origen = %s
-            ORDER BY ri.orden;
-            """,
-            key,
-        )
-        hitos = [
-            item["nombre_hito"] or item["nombre_parada"]
-            for item in cur.fetchall()
-            if (item["nombre_hito"] or item["nombre_parada"])
-        ]
-
-        cur.execute(
-            """
-            SELECT id_via FROM ruta_recorre_via
-            WHERE nombre_ruta = %s AND nombre_estado_origen = %s AND nombre_municipio_origen = %s
-            ORDER BY id_via;
-            """,
-            key,
-        )
-        vias_recorridas = [v["id_via"] for v in cur.fetchall()]
-
+        hitos = [x for x in (r["hitos"] or []) if x]
         dur_h = round(r["duracion_estimada"] / 60.0, 1)
         resultado.append(
             {
@@ -272,13 +244,13 @@ def _cargar_rutas_dinamicas(cur) -> List[dict]:
                 "municipio_origen": r["nombre_municipio_origen"],
                 "usuario": r["id_usuario_creador"],
                 "hitos": hitos,
-                "transporte": transporte,
+                "transporte": list(r["transporte"] or []),
                 "hora_inicio": _fmt_time(r["hora_recomendada"]),
                 "accesibilidad": "Estándar",
                 "duracion_horas": dur_h,
                 "duracion_estimada": f"{dur_h:g} h",
                 "distancia_estimada": "—",
-                "vias_recorridas": vias_recorridas,
+                "vias_recorridas": list(r["vias_recorridas"] or []),
             }
         )
     return resultado
@@ -438,7 +410,7 @@ def health_db(conn=Depends(get_db)):
 # RUTAS FIJAS
 # ===========================================================================
 @router.get("/api/rutas-fijas")
-def listar_rutas_fijas(conn=Depends(get_db)):
+def listar_rutas_fijas(conn=Depends(get_db), current_user=Depends(get_current_user)):
     try:
         with conn.cursor() as cur:
             return _cargar_rutas_fijas(cur)
@@ -447,15 +419,16 @@ def listar_rutas_fijas(conn=Depends(get_db)):
 
 
 @router.post("/api/rutas-fijas", status_code=201)
-def crear_ruta_fija(datos: RutaFijaEntrada, conn=Depends(get_db)):
+def crear_ruta_fija(
+    datos: RutaFijaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         dur_min = int((datos.duracion_horas or 3.0) * 60)
         with conn.cursor() as cur:
             cur.execute(
-                """
-                INSERT INTO ruta (nombre, duracion_estimada, dificultad, estado, hora_recomendada, nombre_estado_origen, nombre_municipio_origen)
-                VALUES (%s, %s, %s, 'activa', %s, %s, %s);
-                """,
+                "CALL public.sp_registrar_ruta_fija(%s, %s, %s, %s::time, %s, %s);",
                 (
                     datos.nombre,
                     dur_min,
@@ -464,13 +437,6 @@ def crear_ruta_fija(datos: RutaFijaEntrada, conn=Depends(get_db)):
                     datos.estado_origen,
                     datos.municipio_origen,
                 ),
-            )
-            cur.execute(
-                """
-                INSERT INTO ruta_fija (nombre_ruta, nombre_estado_origen, nombre_municipio_origen)
-                VALUES (%s, %s, %s);
-                """,
-                (datos.nombre, datos.estado_origen, datos.municipio_origen),
             )
             for id_via in datos.vias_recorridas or []:
                 cur.execute(
@@ -496,7 +462,12 @@ def crear_ruta_fija(datos: RutaFijaEntrada, conn=Depends(get_db)):
 
 
 @router.put("/api/rutas-fijas/{ruta_id}")
-def actualizar_ruta_fija(ruta_id: int, datos: RutaFijaEntrada, conn=Depends(get_db)):
+def actualizar_ruta_fija(
+    ruta_id: int,
+    datos: RutaFijaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             rutas = _cargar_rutas_fijas(cur)
@@ -531,7 +502,11 @@ def actualizar_ruta_fija(ruta_id: int, datos: RutaFijaEntrada, conn=Depends(get_
 
 
 @router.delete("/api/rutas-fijas/{ruta_id}")
-def eliminar_ruta_fija(ruta_id: int, conn=Depends(get_db)):
+def eliminar_ruta_fija(
+    ruta_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             rutas = _cargar_rutas_fijas(cur)
@@ -555,7 +530,12 @@ def eliminar_ruta_fija(ruta_id: int, conn=Depends(get_db)):
 
 
 @router.post("/api/rutas-fijas/{ruta_id}/adscribir-guia")
-def adscribir_guia(ruta_id: int, datos: GuiaAdscripcionEntrada, conn=Depends(get_db)):
+def adscribir_guia(
+    ruta_id: int,
+    datos: GuiaAdscripcionEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["guia"])),
+):
     try:
         with conn.cursor() as cur:
             rutas = _cargar_rutas_fijas(cur)
@@ -584,7 +564,12 @@ def adscribir_guia(ruta_id: int, datos: GuiaAdscripcionEntrada, conn=Depends(get
 
 
 @router.post("/api/rutas-fijas/{ruta_id}/desvincular-guia")
-def desvincular_guia(ruta_id: int, datos: GuiaAdscripcionEntrada, conn=Depends(get_db)):
+def desvincular_guia(
+    ruta_id: int,
+    datos: GuiaAdscripcionEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["guia"])),
+):
     try:
         with conn.cursor() as cur:
             rutas = _cargar_rutas_fijas(cur)
@@ -614,7 +599,11 @@ def desvincular_guia(ruta_id: int, datos: GuiaAdscripcionEntrada, conn=Depends(g
 
 
 @router.get("/api/rutas/buscar-por-elemento")
-def buscar_rutas_por_elemento(elemento: str = Query(..., min_length=1), conn=Depends(get_db)):
+def buscar_rutas_por_elemento(
+    elemento: str = Query(..., min_length=1),
+    conn=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM public.fn_buscar_rutas_por_elemento(%s);", (elemento,))
@@ -649,7 +638,7 @@ def buscar_rutas_por_elemento(elemento: str = Query(..., min_length=1), conn=Dep
 # RUTAS DINÁMICAS
 # ===========================================================================
 @router.get("/api/rutas-dinamicas")
-def listar_rutas_dinamicas(conn=Depends(get_db)):
+def listar_rutas_dinamicas(conn=Depends(get_db), current_user=Depends(get_current_user)):
     try:
         with conn.cursor() as cur:
             return _cargar_rutas_dinamicas(cur)
@@ -658,9 +647,14 @@ def listar_rutas_dinamicas(conn=Depends(get_db)):
 
 
 @router.post("/api/rutas-dinamicas", status_code=201)
-def crear_ruta_dinamica(datos: RutaDinamicaEntrada, conn=Depends(get_db)):
+def crear_ruta_dinamica(
+    datos: RutaDinamicaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["visitante"])),
+):
     try:
         dur_min = int((datos.duracion_horas or 2.0) * 60)
+        creador = current_user["id_usuario"]
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -674,7 +668,7 @@ def crear_ruta_dinamica(datos: RutaDinamicaEntrada, conn=Depends(get_db)):
                 INSERT INTO ruta_dinamica (nombre_ruta, nombre_estado_origen, nombre_municipio_origen, fecha_visita, id_usuario_creador)
                 VALUES (%s, %s, %s, CURRENT_DATE, %s);
                 """,
-                (datos.nombre, datos.estado_origen, datos.municipio_origen, datos.usuario),
+                (datos.nombre, datos.estado_origen, datos.municipio_origen, creador),
             )
             for mod in datos.transporte or ["a pie"]:
                 cur.execute(
@@ -694,7 +688,11 @@ def crear_ruta_dinamica(datos: RutaDinamicaEntrada, conn=Depends(get_db)):
 
 
 @router.delete("/api/rutas-dinamicas/{ruta_id}")
-def eliminar_ruta_dinamica(ruta_id: int, conn=Depends(get_db)):
+def eliminar_ruta_dinamica(
+    ruta_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["visitante"])),
+):
     try:
         with conn.cursor() as cur:
             rutas = _cargar_rutas_dinamicas(cur)
@@ -721,7 +719,7 @@ def eliminar_ruta_dinamica(ruta_id: int, conn=Depends(get_db)):
 # RECORRIDOS
 # ===========================================================================
 @router.get("/api/recorridos")
-def listar_recorridos(conn=Depends(get_db)):
+def listar_recorridos(conn=Depends(get_db), current_user=Depends(get_current_user)):
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -756,8 +754,13 @@ def listar_recorridos(conn=Depends(get_db)):
 
 
 @router.post("/api/recorridos", status_code=201)
-def crear_recorrido(datos: RecorridoEntrada, conn=Depends(get_db)):
+def crear_recorrido(
+    datos: RecorridoEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["visitante"])),
+):
     try:
+        visitante_id = current_user["id_usuario"]
         with conn.cursor() as cur:
             cur.execute("SELECT COALESCE(MAX(id_recorrido), 0) + 1 AS next_id FROM recorrido;")
             next_id = cur.fetchone()["next_id"]
@@ -775,7 +778,7 @@ def crear_recorrido(datos: RecorridoEntrada, conn=Depends(get_db)):
                         datos.fecha_fin,
                         datos.estado,
                         datos.modo_transporte,
-                        datos.usuario,
+                        visitante_id,
                         datos.nombre_ruta,
                         datos.estado_origen,
                         datos.municipio_origen,
@@ -795,34 +798,31 @@ def crear_recorrido(datos: RecorridoEntrada, conn=Depends(get_db)):
                         datos.fecha_fin,
                         datos.estado,
                         datos.modo_transporte,
-                        datos.usuario,
+                        visitante_id,
                         datos.id_hito,
                     ),
                 )
             conn.commit()
-            return {"id": next_id, "estado": datos.estado, "usuario": datos.usuario}
+            return {"id": next_id, "estado": datos.estado, "usuario": visitante_id}
     except Exception as e:
         conn.rollback()
         raise _error_bd(e)
 
 
 @router.patch("/api/recorridos/{rec_id}/finalizar")
-def finalizar_recorrido(rec_id: int, conn=Depends(get_db)):
+def finalizar_recorrido(
+    rec_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["visitante"])),
+):
     try:
         with conn.cursor() as cur:
+            cur.execute("CALL public.sp_finalizar_recorrido(%s);", (rec_id,))
             cur.execute(
-                """
-                UPDATE recorrido
-                   SET estado = 'completado',
-                       fecha_hora_fin = COALESCE(fecha_hora_fin, NOW()::timestamp)
-                 WHERE id_recorrido = %s
-                RETURNING id_recorrido, estado, fecha_hora_fin;
-                """,
+                "SELECT id_recorrido, estado, fecha_hora_fin FROM recorrido WHERE id_recorrido = %s;",
                 (rec_id,),
             )
             row = cur.fetchone()
-            if not row:
-                raise HTTPException(status_code=404, detail="Recorrido no encontrado")
             conn.commit()
             return {"id": row["id_recorrido"], "estado": row["estado"], "fecha_fin": _fmt_date(row["fecha_hora_fin"])}
     except HTTPException:
@@ -833,7 +833,11 @@ def finalizar_recorrido(rec_id: int, conn=Depends(get_db)):
 
 
 @router.delete("/api/recorridos/{rec_id}")
-def eliminar_recorrido(rec_id: int, conn=Depends(get_db)):
+def eliminar_recorrido(
+    rec_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["visitante"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM recorrido WHERE id_recorrido = %s RETURNING id_recorrido;", (rec_id,))
@@ -852,18 +856,48 @@ def eliminar_recorrido(rec_id: int, conn=Depends(get_db)):
 # VÍAS
 # ===========================================================================
 @router.get("/api/vias")
-def listar_vias(conn=Depends(get_db)):
+def listar_vias(conn=Depends(get_db), current_user=Depends(get_current_user)):
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM via ORDER BY id_via;")
+            cur.execute(
+                """
+                SELECT v.*,
+                       COALESCE(
+                           ARRAY_AGG(vm.modo_recorrido ORDER BY vm.modo_recorrido)
+                           FILTER (WHERE vm.modo_recorrido IS NOT NULL),
+                           ARRAY[]::VARCHAR[]
+                       ) AS modos_transporte
+                FROM via v
+                LEFT JOIN via_modo_recorrido vm ON vm.id_via = v.id_via
+                GROUP BY v.id_via
+                ORDER BY v.id_via;
+                """
+            )
             rows = cur.fetchall()
-            return [_parse_via_row(cur, r) for r in rows]
+            return [
+                {
+                    "id": r["id_via"],
+                    "nombre": r["nombre"],
+                    "tipo": r["tipo_via"] or "Vía",
+                    "modos_transporte": list(r["modos_transporte"] or []),
+                    "tipo_terreno": r["condicion_terreno"],
+                    "desnivel_metros": float(r["desnivel"] or 0),
+                    "estado": r["estado"],
+                    "longitud_km": 0.0,
+                    "descripcion": r["condicion_terreno"],
+                }
+                for r in rows
+            ]
     except Exception as e:
         raise _error_bd(e)
 
 
 @router.post("/api/vias", status_code=201)
-def crear_via(datos: ViaEntrada, conn=Depends(get_db)):
+def crear_via(
+    datos: ViaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COALESCE(MAX(id_via), 0) + 1 AS next_id FROM via;")
@@ -896,7 +930,12 @@ def crear_via(datos: ViaEntrada, conn=Depends(get_db)):
 
 
 @router.put("/api/vias/{via_id}")
-def actualizar_via(via_id: int, datos: ViaEntrada, conn=Depends(get_db)):
+def actualizar_via(
+    via_id: int,
+    datos: ViaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -935,7 +974,11 @@ def actualizar_via(via_id: int, datos: ViaEntrada, conn=Depends(get_db)):
 
 
 @router.delete("/api/vias/{via_id}")
-def eliminar_via(via_id: int, conn=Depends(get_db)):
+def eliminar_via(
+    via_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM via WHERE id_via = %s RETURNING id_via;", (via_id,))
@@ -954,7 +997,10 @@ def eliminar_via(via_id: int, conn=Depends(get_db)):
 # PARADAS
 # ===========================================================================
 @router.get("/api/movilidad/monitor-transbordo")
-def monitor_transbordo_seguro(conn=Depends(get_db)):
+def monitor_transbordo_seguro(
+    conn=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
     """Devuelve paradas bloqueadas por vías en cierre total y rutas afectadas."""
     try:
         with conn.cursor() as cur:
@@ -1007,7 +1053,7 @@ def calcular_eta_ruta(
 
 
 @router.get("/api/paradas")
-def listar_paradas(conn=Depends(get_db)):
+def listar_paradas(conn=Depends(get_db), current_user=Depends(get_current_user)):
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -1024,7 +1070,11 @@ def listar_paradas(conn=Depends(get_db)):
 
 
 @router.post("/api/paradas", status_code=201)
-def crear_parada(datos: ParadaEntrada, conn=Depends(get_db)):
+def crear_parada(
+    datos: ParadaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         eq = {e.lower() for e in datos.equipamiento}
         with conn.cursor() as cur:
@@ -1072,7 +1122,11 @@ def crear_parada(datos: ParadaEntrada, conn=Depends(get_db)):
 
 
 @router.delete("/api/paradas/{parada_id}")
-def eliminar_parada(parada_id: int, conn=Depends(get_db)):
+def eliminar_parada(
+    parada_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT codigo_oficial FROM parada ORDER BY codigo_oficial;")
@@ -1094,7 +1148,7 @@ def eliminar_parada(parada_id: int, conn=Depends(get_db)):
 # INCIDENCIAS
 # ===========================================================================
 @router.get("/api/incidencias")
-def listar_incidencias(conn=Depends(get_db)):
+def listar_incidencias(conn=Depends(get_db), current_user=Depends(get_current_user)):
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -1132,16 +1186,21 @@ def listar_incidencias(conn=Depends(get_db)):
 
 
 @router.post("/api/incidencias", status_code=201)
-def crear_incidencia(datos: IncidenciaEntrada, conn=Depends(get_db)):
+def crear_incidencia(
+    datos: IncidenciaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["visitante", "guia", "institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COALESCE(MAX(nro_reporte), 0) + 1 AS next_id FROM incidencia;")
             next_id = cur.fetchone()["next_id"]
             fecha_rep = datos.fecha_reporte or date.today().isoformat()
             fecha_res = datos.fecha_estimada_resolucion or date.today().isoformat()
-            es_inst = datos.rol_reportante == "institucion"
+            reportante = current_user["id_usuario"]
+            es_inst = current_user["rol"].lower() == "institucion"
             estado_ini = "activo" if es_inst else "preliminar"
-            verificador = datos.reportado_por if es_inst else None
+            verificador = reportante if es_inst else None
 
             cur.execute(
                 """
@@ -1158,7 +1217,7 @@ def crear_incidencia(datos: IncidenciaEntrada, conn=Depends(get_db)):
                     fecha_res,
                     estado_ini,
                     datos.severidad,
-                    datos.reportado_por,
+                    reportante,
                     verificador,
                     datos.id_hito if datos.tipo_afectado == "hito" else None,
                     datos.id_via if datos.tipo_afectado == "via" else None,
@@ -1172,22 +1231,24 @@ def crear_incidencia(datos: IncidenciaEntrada, conn=Depends(get_db)):
 
 
 @router.patch("/api/incidencias/{inc_id}/estado")
-def cambiar_estado_incidencia(inc_id: int, datos: CambioEstadoIncidencia, conn=Depends(get_db)):
+def cambiar_estado_incidencia(
+    inc_id: int,
+    datos: CambioEstadoIncidencia,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
+        inst_id = current_user["id_usuario"]
         with conn.cursor() as cur:
             cur.execute(
-                """
-                UPDATE incidencia
-                   SET estado_proceso = %s,
-                       id_usuario_verifica = COALESCE(%s, id_usuario_verifica)
-                 WHERE nro_reporte = %s
-                RETURNING nro_reporte, estado_proceso;
-                """,
-                (datos.estado, datos.institucion_verificadora, inc_id),
+                "CALL public.sp_verificar_incidencia(%s, %s, %s, NULL);",
+                (inc_id, inst_id, datos.estado),
+            )
+            cur.execute(
+                "SELECT nro_reporte, estado_proceso FROM incidencia WHERE nro_reporte = %s;",
+                (inc_id,),
             )
             row = cur.fetchone()
-            if not row:
-                raise HTTPException(status_code=404, detail="Incidencia no encontrada")
             conn.commit()
             return {"id": row["nro_reporte"], "estado": row["estado_proceso"]}
     except HTTPException:
@@ -1198,7 +1259,12 @@ def cambiar_estado_incidencia(inc_id: int, datos: CambioEstadoIncidencia, conn=D
 
 
 @router.patch("/api/incidencias/{inc_id}/ratificar-severidad")
-def ratificar_severidad(inc_id: int, datos: RatificarSeveridadEntrada, conn=Depends(get_db)):
+def ratificar_severidad(
+    inc_id: int,
+    datos: RatificarSeveridadEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -1224,7 +1290,12 @@ def ratificar_severidad(inc_id: int, datos: RatificarSeveridadEntrada, conn=Depe
 
 
 @router.patch("/api/incidencias/{inc_id}/prorroga")
-def otorgar_prorroga(inc_id: int, datos: ProrrogaIncidenciaEntrada, conn=Depends(get_db)):
+def otorgar_prorroga(
+    inc_id: int,
+    datos: ProrrogaIncidenciaEntrada,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -1257,7 +1328,11 @@ def otorgar_prorroga(inc_id: int, datos: ProrrogaIncidenciaEntrada, conn=Depends
 
 
 @router.delete("/api/incidencias/{inc_id}")
-def eliminar_incidencia(inc_id: int, conn=Depends(get_db)):
+def eliminar_incidencia(
+    inc_id: int,
+    conn=Depends(get_db),
+    current_user=Depends(require_roles(["institucion"])),
+):
     try:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM incidencia WHERE nro_reporte = %s RETURNING nro_reporte;", (inc_id,))

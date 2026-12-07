@@ -2,6 +2,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import get_db
+from modulo1 import router as router_modulo1
 from app.modules.movilidad.router import router as movilidad_router
 from app.modules.usuarios.credenciales import router as credenciales_router
 from app.modules.usuarios.evaluaciones import router as evaluaciones_router
@@ -19,12 +20,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Módulo 1 · Territorio e Hitos (Andrés): endpoints bajo /api
+app.include_router(router_modulo1)
+
+# Módulo 3 · Usuarios, experiencias, credenciales y evaluaciones (Beca)
 app.include_router(auth_router)
 app.include_router(usuarios_router)
 app.include_router(experiencias_router)
 app.include_router(credenciales_router)
 app.include_router(evaluaciones_router)
 app.include_router(reportes_router)
+
+# Módulo 2 · Movilidad y rutas (Ariana)
 app.include_router(movilidad_router)
 
 

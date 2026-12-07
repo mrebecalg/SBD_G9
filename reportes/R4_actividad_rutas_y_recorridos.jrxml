@@ -1,0 +1,109 @@
+<!-- Created with Jaspersoft Studio version 7.0.6.final using JasperReports Library version 7.0.6-5d2a603fdc6b3db8f842a83383e594f41891534d  -->
+<!-- Autor: Ariana Figuera · Reporte 4: Actividad de Rutas y Recorridos -->
+<jasperReport name="R4_Actividad_Rutas_Y_Recorridos" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="b1b2c3d4-2222-4333-8444-000000000004">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Supabase_SBD_G9"/>
+	<parameter name="P_DESDE" class="java.lang.String">
+		<description><![CDATA[Fecha inicio desde YYYY-MM-DD (vacío = sin límite)]]></description>
+	</parameter>
+	<parameter name="P_HASTA" class="java.lang.String">
+		<description><![CDATA[Fecha inicio hasta YYYY-MM-DD (vacío = sin límite)]]></description>
+	</parameter>
+	<parameter name="P_ESTADO_ORIGEN" class="java.lang.String">
+		<description><![CDATA[Estado de origen de la ruta (vacío = todos)]]></description>
+	</parameter>
+	<parameter name="P_DIFICULTAD" class="java.lang.String">
+		<description><![CDATA[baja, media o alta (vacío = todas)]]></description>
+	</parameter>
+	<query language="sql"><![CDATA[SELECT
+    r.nombre AS nombre_ruta,
+    r.nombre_estado_origen AS estado_origen,
+    r.nombre_municipio_origen AS municipio_origen,
+    r.dificultad,
+    r.duracion_estimada,
+    COUNT(rec.id_recorrido)::INTEGER AS total_recorridos,
+    COUNT(rec.id_recorrido) FILTER (WHERE rec.estado = 'completado')::INTEGER AS completados,
+    COUNT(rec.id_recorrido) FILTER (WHERE rec.estado = 'en curso')::INTEGER AS en_curso,
+    COUNT(rec.id_recorrido) FILTER (WHERE rec.estado = 'cancelado')::INTEGER AS cancelados
+FROM ruta r
+LEFT JOIN recorrido rec
+  ON rec.nombre_ruta = r.nombre
+ AND rec.nombre_estado_origen = r.nombre_estado_origen
+ AND rec.nombre_municipio_origen = r.nombre_municipio_origen
+ AND (CAST($P{P_DESDE} AS varchar) IS NULL OR TRIM($P{P_DESDE}) = '' OR rec.fecha_hora_inicio::date >= CAST($P{P_DESDE} AS date))
+ AND (CAST($P{P_HASTA} AS varchar) IS NULL OR TRIM($P{P_HASTA}) = '' OR rec.fecha_hora_inicio::date <= CAST($P{P_HASTA} AS date))
+WHERE (CAST($P{P_ESTADO_ORIGEN} AS varchar) IS NULL OR TRIM($P{P_ESTADO_ORIGEN}) = '' OR LOWER(r.nombre_estado_origen) LIKE '%' || LOWER(TRIM($P{P_ESTADO_ORIGEN})) || '%')
+  AND (CAST($P{P_DIFICULTAD} AS varchar) IS NULL OR TRIM($P{P_DIFICULTAD}) = '' OR LOWER(r.dificultad) = LOWER(TRIM($P{P_DIFICULTAD})))
+GROUP BY r.nombre, r.nombre_estado_origen, r.nombre_municipio_origen, r.dificultad, r.duracion_estimada
+ORDER BY total_recorridos DESC, r.nombre;]]></query>
+	<field name="nombre_ruta" class="java.lang.String"/>
+	<field name="estado_origen" class="java.lang.String"/>
+	<field name="municipio_origen" class="java.lang.String"/>
+	<field name="dificultad" class="java.lang.String"/>
+	<field name="duracion_estimada" class="java.lang.Integer"/>
+	<field name="total_recorridos" class="java.lang.Integer"/>
+	<field name="completados" class="java.lang.Integer"/>
+	<field name="en_curso" class="java.lang.Integer"/>
+	<field name="cancelados" class="java.lang.Integer"/>
+	<title height="56">
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000101" x="0" y="0" width="802" height="28" fontName="DejaVu Sans" fontSize="16.0" bold="true" forecolor="#0B54B8">
+			<text><![CDATA[RutasVenezuela · Actividad de Rutas y Recorridos]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000102" x="0" y="30" width="802" height="18" fontName="DejaVu Sans" fontSize="10.0" forecolor="#5C4632">
+			<text><![CDATA[Módulo 2: Movilidad · Conteo de recorridos por ruta turística (completados, en curso y cancelados)]]></text>
+		</element>
+	</title>
+	<columnHeader height="26">
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000201" mode="Opaque" x="0" y="0" width="210" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[ Ruta]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000202" mode="Opaque" x="210" y="0" width="180" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Origen]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000203" mode="Opaque" x="390" y="0" width="80" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Dificultad]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000204" mode="Opaque" x="470" y="0" width="72" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Duración]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000205" mode="Opaque" x="542" y="0" width="65" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[Total]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000206" mode="Opaque" x="607" y="0" width="70" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[Complet.]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000207" mode="Opaque" x="677" y="0" width="65" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[En curso]]></text>
+		</element>
+		<element kind="staticText" uuid="b1b2c3d4-2222-4333-8444-000000000208" mode="Opaque" x="742" y="0" width="60" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[Cancel.]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="24">
+			<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000301" x="0" y="2" width="210" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{nombre_ruta}]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000302" x="210" y="2" width="180" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{municipio_origen} + ", " + $F{estado_origen}]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000303" x="390" y="2" width="80" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{dificultad}]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000304" x="470" y="2" width="72" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{duracion_estimada} + " min"]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000305" x="542" y="2" width="65" height="20" fontName="DejaVu Sans" fontSize="8.5" hTextAlign="Center" vTextAlign="Middle">
+			<expression><![CDATA[$F{total_recorridos}]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000306" x="607" y="2" width="70" height="20" fontName="DejaVu Sans" fontSize="8.5" hTextAlign="Center" vTextAlign="Middle">
+			<expression><![CDATA[$F{completados}]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000307" x="677" y="2" width="65" height="20" fontName="DejaVu Sans" fontSize="8.5" hTextAlign="Center" vTextAlign="Middle">
+			<expression><![CDATA[$F{en_curso}]]></expression>
+		</element>
+		<element kind="textField" uuid="b1b2c3d4-2222-4333-8444-000000000308" x="742" y="2" width="60" height="20" fontName="DejaVu Sans" fontSize="8.5" hTextAlign="Center" vTextAlign="Middle">
+			<expression><![CDATA[$F{cancelados}]]></expression>
+		</element>
+		</band>
+	</detail>
+</jasperReport>

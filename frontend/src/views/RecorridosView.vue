@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
 import {
   obtener_recorridos,
   crear_recorrido,
@@ -37,6 +39,26 @@ const eval_comentario = ref('')
 const lista_recorridos = ref([])
 const rutas_disponibles = ref([])
 const cargando_recorridos = ref(false)
+const {
+  searchQuery: busqueda_recorridos,
+  page: pagina_recorridos,
+  pageSize: tamano_recorridos,
+  totalItems: total_recorridos,
+  totalPages: total_paginas_recorridos,
+  startItem: inicio_recorridos,
+  endItem: fin_recorridos,
+  paginatedRows: recorridos_paginados,
+  toggleSort: ordenar_recorridos,
+  sortIndicator: ind_recorridos,
+} = useDataTable(lista_recorridos, {
+  searchFields: ['nombre_ruta', 'nombre_hito', 'modo_transporte', 'estado', 'fecha_inicio'],
+  sortAccessors: {
+    destino: (r) => r.nombre_ruta || r.nombre_hito || '',
+  },
+  initialSortKey: 'fecha_inicio',
+  initialSortDir: 'desc',
+  initialPageSize: 5,
+})
 const mensaje_alerta = ref('')
 const color_alerta = ref('ok')
 const mostrar_formulario = ref(false)
@@ -333,27 +355,35 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="g2">
+    <div :class="(mostrar_formulario || recorrido_a_evaluar) ? 'g2' : ''">
       <!-- Columna 1: Tabla de recorridos -->
-      <div class="c" style="padding: 0; overflow: hidden;">
-        <div style="padding: 16px 20px 10px; display: flex; justify-content: space-between; align-items: center;">
+      <div class="c" style="padding: 0; overflow-x: auto;">
+        <div style="padding: 16px 20px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
           <h3 style="margin: 0;">Mis recorridos</h3>
-          <button class="btn y" style="padding: 7px 12px; font-size: 12px;" @click="mostrar_formulario = !mostrar_formulario; modo_formulario = 'nuevo'">
-            {{ mostrar_formulario && modo_formulario === 'nuevo' ? '— Ocultar' : '+ Iniciar recorrido' }}
-          </button>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <input
+              v-model="busqueda_recorridos"
+              type="text"
+              placeholder="Buscar destino, modo, estado..."
+              style="padding: 6px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
+            />
+            <button class="btn y" style="padding: 7px 12px; font-size: 12px;" @click="mostrar_formulario = !mostrar_formulario; modo_formulario = 'nuevo'">
+              {{ mostrar_formulario && modo_formulario === 'nuevo' ? '— Ocultar' : '+ Iniciar recorrido' }}
+            </button>
+          </div>
         </div>
         <table>
           <thead>
             <tr>
-              <th>Destino</th>
-              <th>Transporte</th>
-              <th>Fechas</th>
-              <th>Estado</th>
+              <th style="cursor: pointer;" @click="ordenar_recorridos('destino')">Destino {{ ind_recorridos('destino') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_recorridos('modo_transporte')">Transporte {{ ind_recorridos('modo_transporte') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_recorridos('fecha_inicio')">Fechas {{ ind_recorridos('fecha_inicio') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_recorridos('estado')">Estado {{ ind_recorridos('estado') }}</th>
               <th style="text-align: right; padding-right: 14px;">Acc.</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="rec in lista_recorridos" :key="rec.id">
+            <tr v-for="rec in recorridos_paginados" :key="rec.id">
               <td>
                 <b>{{ rec.nombre_ruta || rec.nombre_hito || 'Recorrido #' + rec.id }}</b><br>
                 <small style="color: #8a6a52;">{{ rec.id_hito || rec.nombre_hito ? 'Hito individual' : 'Ruta turística' }}</small>
@@ -388,13 +418,23 @@ onMounted(async () => {
                 <span style="cursor: pointer; color: #C70D0E;" title="Eliminar" @click="eliminar_recorrido_boton(rec.id)">🗑</span>
               </td>
             </tr>
-            <tr v-if="!cargando_recorridos && lista_recorridos.length === 0">
+            <tr v-if="!cargando_recorridos && recorridos_paginados.length === 0">
               <td colspan="5" style="text-align: center; color: #8a6a52; padding: 24px;">
                 No tienes recorridos registrados. Inicia uno para verificar tus visitas.
               </td>
             </tr>
           </tbody>
         </table>
+        <TablePagination
+          :page="pagina_recorridos"
+          :pageSize="tamano_recorridos"
+          :totalItems="total_recorridos"
+          :totalPages="total_paginas_recorridos"
+          :startItem="inicio_recorridos"
+          :endItem="fin_recorridos"
+          @update:page="(p) => (pagina_recorridos = p)"
+          @update:pageSize="(s) => (tamano_recorridos = s)"
+        />
       </div>
 
       <!-- Columna 2: Formulario -->

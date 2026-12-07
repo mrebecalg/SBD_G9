@@ -1,0 +1,97 @@
+<!-- Created with Jaspersoft Studio version 7.0.6.final using JasperReports Library version 7.0.6-5d2a603fdc6b3db8f842a83383e594f41891534d  -->
+<!-- Autor: Ariana Figuera · Reporte 2: Estados de Paradas y Vías de Transporte -->
+<jasperReport name="R2_Estados_Paradas_Y_Vias" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="a1b2c3d4-1111-4222-8333-000000000002">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Supabase_SBD_G9"/>
+	<parameter name="P_ESTADO_PARADA" class="java.lang.String">
+		<description><![CDATA[activa, en mantenimiento o fuera de servicio (vacío = todas)]]></description>
+	</parameter>
+	<parameter name="P_MODALIDAD" class="java.lang.String">
+		<description><![CDATA[metro, autobús urbano, embarcadero o teleférico (vacío = todas)]]></description>
+	</parameter>
+	<parameter name="P_ESTADO_VIA" class="java.lang.String">
+		<description><![CDATA[operativa o cierre total (vacío = todas)]]></description>
+	</parameter>
+	<query language="sql"><![CDATA[SELECT
+    p.codigo_oficial,
+    p.nombre AS nombre_parada,
+    p.modalidad,
+    p.estado AS estado_parada,
+    p.tarifa,
+    p.min_frecuencia_paso,
+    p.aforo,
+    v.nombre AS nombre_via,
+    COALESCE(v.tipo_via, '—') AS tipo_via,
+    v.estado AS estado_via
+FROM parada p
+JOIN via v ON v.id_via = p.id_via
+WHERE (CAST($P{P_ESTADO_PARADA} AS varchar) IS NULL OR TRIM($P{P_ESTADO_PARADA}) = '' OR LOWER(p.estado) = LOWER(TRIM($P{P_ESTADO_PARADA})))
+  AND (CAST($P{P_MODALIDAD} AS varchar) IS NULL OR TRIM($P{P_MODALIDAD}) = '' OR LOWER(p.modalidad) = LOWER(TRIM($P{P_MODALIDAD})))
+  AND (CAST($P{P_ESTADO_VIA} AS varchar) IS NULL OR TRIM($P{P_ESTADO_VIA}) = '' OR LOWER(v.estado) = LOWER(TRIM($P{P_ESTADO_VIA})))
+ORDER BY v.estado DESC, p.estado, p.nombre;]]></query>
+	<field name="codigo_oficial" class="java.lang.String"/>
+	<field name="nombre_parada" class="java.lang.String"/>
+	<field name="modalidad" class="java.lang.String"/>
+	<field name="estado_parada" class="java.lang.String"/>
+	<field name="tarifa" class="java.math.BigDecimal"/>
+	<field name="min_frecuencia_paso" class="java.lang.Integer"/>
+	<field name="aforo" class="java.lang.Integer"/>
+	<field name="nombre_via" class="java.lang.String"/>
+	<field name="tipo_via" class="java.lang.String"/>
+	<field name="estado_via" class="java.lang.String"/>
+	<title height="56">
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000101" x="0" y="0" width="802" height="28" fontName="DejaVu Sans" fontSize="16.0" bold="true" forecolor="#0B54B8">
+			<text><![CDATA[RutasVenezuela · Estados de Paradas y Vías de Transporte]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000102" x="0" y="30" width="802" height="18" fontName="DejaVu Sans" fontSize="10.0" forecolor="#5C4632">
+			<text><![CDATA[Módulo 2: Movilidad · Infraestructura vial, modalidades de transporte y disponibilidad operativa]]></text>
+		</element>
+	</title>
+	<columnHeader height="26">
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000201" mode="Opaque" x="0" y="0" width="85" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[ Código]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000202" mode="Opaque" x="85" y="0" width="165" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Parada]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000203" mode="Opaque" x="250" y="0" width="95" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Modalidad]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000204" mode="Opaque" x="345" y="0" width="105" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Estado Parada]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000205" mode="Opaque" x="450" y="0" width="60" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Tarifa]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000206" mode="Opaque" x="510" y="0" width="192" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Vía Asociada]]></text>
+		</element>
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000207" mode="Opaque" x="702" y="0" width="100" height="24" backcolor="#0B54B8" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Estado Vía]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="24">
+			<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000301" x="0" y="2" width="85" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{codigo_oficial}]]></expression>
+		</element>
+		<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000302" x="85" y="2" width="165" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{nombre_parada}]]></expression>
+		</element>
+		<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000303" x="250" y="2" width="95" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{modalidad}]]></expression>
+		</element>
+		<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000304" x="345" y="2" width="105" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{estado_parada}]]></expression>
+		</element>
+		<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000305" x="450" y="2" width="60" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA["Bs. " + $F{tarifa}]]></expression>
+		</element>
+		<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000306" x="510" y="2" width="192" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{nombre_via} + " (" + $F{tipo_via} + ")"]]></expression>
+		</element>
+		<element kind="textField" uuid="a1b2c3d4-1111-4222-8333-000000000307" x="702" y="2" width="100" height="20" fontName="DejaVu Sans" fontSize="8.5" vTextAlign="Middle">
+			<expression><![CDATA[$F{estado_via}]]></expression>
+		</element>
+		</band>
+	</detail>
+</jasperReport>

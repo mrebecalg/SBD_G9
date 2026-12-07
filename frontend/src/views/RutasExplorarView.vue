@@ -95,7 +95,7 @@ onMounted(cargar_datos_rutas)
   <FrameShell
     :rol_nombre="rol_actual"
     :rol_clave="clave_rol_actual"
-    pestana_activa="rutas"
+    pestana_activa="explorar"
     ceja_texto="EXPLORAR RUTAS"
     titulo_vista="Rutas turísticas de Venezuela"
     subtitulo_vista="Filtra por categoría, estado, busca rutas por hito/parada o diseña tu itinerario."

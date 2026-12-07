@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
 import {
   obtener_incidencias,
   crear_incidencia,
@@ -20,6 +22,23 @@ const emit = defineEmits(['navegar', 'cambiar_rol', 'cerrar_sesion'])
 // ---- Estado ----
 const lista_incidencias_activas = ref([])
 const cargando_incidencias = ref(false)
+const {
+  searchQuery: busqueda_incidencias,
+  page: pagina_incidencias,
+  pageSize: tamano_incidencias,
+  totalItems: total_incidencias,
+  totalPages: total_paginas_incidencias,
+  startItem: inicio_incidencias,
+  endItem: fin_incidencias,
+  paginatedRows: incidencias_paginadas,
+  toggleSort: ordenar_incidencias,
+  sortIndicator: ind_incidencias,
+} = useDataTable(lista_incidencias_activas, {
+  searchFields: ['id', 'elemento', 'tipo_afectado', 'severidad', 'estado', 'narrativa'],
+  initialSortKey: 'id',
+  initialSortDir: 'desc',
+  initialPageSize: 5,
+})
 const mensaje_notificacion_incidencia = ref('')
 const color_notificacion = ref('ok')
 
@@ -328,22 +347,30 @@ onMounted(cargar_incidencias)
 
       <!-- Columna 2: Supervisión Institucional -->
       <div class="c" style="padding: 0; overflow: hidden;">
-        <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center;">
+        <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
           <h3 style="margin: 0;">{{ rol_normalizado === 'institucion' ? 'Supervisión institucional' : 'Estado de incidencias' }}</h3>
-          <span v-if="cargando_incidencias" style="font-size: 12px; color: #8a6a52;">Cargando…</span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <input
+              v-model="busqueda_incidencias"
+              type="text"
+              placeholder="Buscar elemento, severidad, estado..."
+              style="padding: 6px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
+            />
+            <span v-if="cargando_incidencias" style="font-size: 12px; color: #8a6a52;">Cargando…</span>
+          </div>
         </div>
         <table>
           <thead>
             <tr>
-              <th>N.º</th>
-              <th>Elemento</th>
-              <th>Sev.</th>
-              <th>Estado</th>
+              <th style="cursor: pointer;" @click="ordenar_incidencias('id')">N.º {{ ind_incidencias('id') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_incidencias('elemento')">Elemento {{ ind_incidencias('elemento') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_incidencias('severidad')">Sev. {{ ind_incidencias('severidad') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_incidencias('estado')">Estado {{ ind_incidencias('estado') }}</th>
               <th style="text-align: right; padding-right: 14px;">{{ rol_normalizado === 'institucion' ? 'Acción' : 'Seguimiento' }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="inc in lista_incidencias_activas" :key="inc.id">
+            <tr v-for="inc in incidencias_paginadas" :key="inc.id">
               <td>
                 <b>#{{ inc.id }}</b><br>
                 <small style="color: #8a6a52;">{{ inc.tipo_afectado }}</small>
@@ -414,13 +441,23 @@ onMounted(cargar_incidencias)
                 </template>
               </td>
             </tr>
-            <tr v-if="!cargando_incidencias && lista_incidencias_activas.length === 0">
+            <tr v-if="!cargando_incidencias && incidencias_paginadas.length === 0">
               <td colspan="5" style="text-align: center; color: #8a6a52; padding: 20px;">
                 Sin incidencias reportadas.
               </td>
             </tr>
           </tbody>
         </table>
+        <TablePagination
+          :page="pagina_incidencias"
+          :pageSize="tamano_incidencias"
+          :totalItems="total_incidencias"
+          :totalPages="total_paginas_incidencias"
+          :startItem="inicio_incidencias"
+          :endItem="fin_incidencias"
+          @update:page="(p) => (pagina_incidencias = p)"
+          @update:pageSize="(s) => (tamano_incidencias = s)"
+        />
       </div>
     </div>
   </FrameShell>

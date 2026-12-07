@@ -10,9 +10,14 @@ const URL_BASE = 'http://127.0.0.1:8000/api'
 // Función auxiliar de petición
 // ---------------------------------------------------------------------------
 async function peticion_api(metodo, ruta, cuerpo = null) {
+  const headers = { 'Content-Type': 'application/json' }
+  const token = localStorage.getItem('rv_access_token')
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
   const opciones = {
     method: metodo,
-    headers: { 'Content-Type': 'application/json' }
+    headers
   }
   if (cuerpo !== null) {
     opciones.body = JSON.stringify(cuerpo)

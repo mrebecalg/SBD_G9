@@ -1,0 +1,204 @@
+<!-- Created with Jaspersoft Studio version 7.0.6.final using JasperReports Library version 7.0.6-5d2a603fdc6b3db8f842a83383e594f41891534d  -->
+<!-- Autor: Andrés De La Rosa · Reporte 5: Evaluaciones y Calificaciones -->
+<jasperReport name="R5_Evaluaciones_Y_Calificaciones" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="9d4f2e1a-3b5c-4d6e-8f70-1a2b3c4d5e75">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Supabase_SBD_G9"/>
+	<parameter name="P_TIPO" class="java.lang.String">
+		<description><![CDATA[ruta o hito (vacío = ambos)]]></description>
+	</parameter>
+	<parameter name="P_NOMBRE" class="java.lang.String">
+		<description><![CDATA[Nombre de la ruta o del hito; basta una parte (vacío = todos)]]></description>
+	</parameter>
+	<parameter name="P_ESTADO" class="java.lang.String">
+		<description><![CDATA[Estado donde está el hito o donde nace la ruta (vacío = todo el país)]]></description>
+	</parameter>
+	<query language="sql"><![CDATA[-- Cada evaluación es de una ruta o de un hito (nunca de los dos).
+-- Los promedios de cada ruta u hito se calculan con funciones de ventana
+-- para poder mostrarlos en el encabezado de su grupo.
+WITH ev AS (
+    SELECT e.codigo_resena,
+           e.calificacion,
+           e.seguridad_percibida,
+           e.opinion,
+           e.fecha_emision,
+           e.recorrido_verificado,
+           CASE WHEN e.id_hito IS NULL THEN 'Ruta' ELSE 'Hito' END                 AS tipo,
+           COALESCE(e.nombre_ruta, h.nombre)                                        AS objetivo,
+           CASE WHEN e.id_hito IS NULL
+                THEN 'Sale de ' || e.nombre_municipio_origen || ', ' || e.nombre_estado_origen
+                ELSE h.nombre_parroquia || ', ' || h.nombre_municipio || ', ' || h.nombre_estado END AS zona,
+           COALESCE(e.nombre_estado_origen, h.nombre_estado)                        AS nombre_estado,
+           v.nombre || ' ' || left(v.apellido, 1) || '.'                            AS visitante
+      FROM evaluacion e
+      LEFT JOIN hito_turistico h ON h.id_hito = e.id_hito
+      JOIN visitante v           ON v.id_usuario = e.id_usuario_visitante
+)
+SELECT ev.*,
+       round(avg(calificacion)        OVER w, 1)                          AS promedio_calificacion,
+       round(avg(seguridad_percibida) OVER w, 1)                          AS promedio_seguridad,
+       count(*)                       OVER w                              AS total_resenas,
+       count(*) FILTER (WHERE recorrido_verificado) OVER w                AS resenas_verificadas
+  FROM ev
+ WHERE (CAST($P{P_TIPO} AS varchar) IS NULL
+        OR lower(tipo) LIKE translate(lower(left(trim($P{P_TIPO}), 3)), 'áéíóúü', 'aeiouu') || '%')
+   AND (CAST($P{P_NOMBRE} AS varchar) IS NULL
+        OR translate(lower(objetivo), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_NOMBRE}), 'áéíóúü', 'aeiouu') || '%')
+   AND (CAST($P{P_ESTADO} AS varchar) IS NULL
+        OR translate(lower(nombre_estado), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
+WINDOW w AS (PARTITION BY tipo, objetivo, zona)
+ ORDER BY promedio_calificacion DESC, total_resenas DESC, tipo, objetivo, zona, fecha_emision DESC]]></query>
+	<field name="codigo_resena" class="java.lang.String"/>
+	<field name="calificacion" class="java.lang.Integer"/>
+	<field name="seguridad_percibida" class="java.lang.Integer"/>
+	<field name="opinion" class="java.lang.String"/>
+	<field name="fecha_emision" class="java.sql.Date"/>
+	<field name="recorrido_verificado" class="java.lang.Boolean"/>
+	<field name="tipo" class="java.lang.String"/>
+	<field name="objetivo" class="java.lang.String"/>
+	<field name="zona" class="java.lang.String"/>
+	<field name="nombre_estado" class="java.lang.String"/>
+	<field name="visitante" class="java.lang.String"/>
+	<field name="promedio_calificacion" class="java.math.BigDecimal"/>
+	<field name="promedio_seguridad" class="java.math.BigDecimal"/>
+	<field name="total_resenas" class="java.lang.Long"/>
+	<field name="resenas_verificadas" class="java.lang.Long"/>
+	<variable name="PROM_CALIFICACION" calculation="Average" class="java.lang.Double">
+		<expression><![CDATA[$F{calificacion}.doubleValue()]]></expression>
+	</variable>
+	<variable name="PROM_SEGURIDAD" calculation="Average" class="java.lang.Double">
+		<expression><![CDATA[$F{seguridad_percibida}.doubleValue()]]></expression>
+	</variable>
+	<variable name="TOT_OBJETIVOS" calculation="DistinctCount" class="java.lang.Integer">
+		<expression><![CDATA[$F{tipo} + "|" + $F{objetivo} + "|" + $F{zona}]]></expression>
+	</variable>
+	<group name="g_objetivo">
+		<expression><![CDATA[$F{tipo} + "|" + $F{objetivo} + "|" + $F{zona}]]></expression>
+		<groupHeader>
+			<band height="70" splitType="Prevent">
+				<element kind="rectangle" uuid="9d4f2e1a-0001-4000-8000-000000000001" x="0" y="6" width="802" height="44" backcolor="#EEEDF8" radius="4">
+					<pen lineWidth="0.0"/>
+				</element>
+				<element kind="rectangle" uuid="9d4f2e1a-0001-4000-8000-000000000002" x="0" y="6" width="5" height="44" backcolor="#3D3B8E">
+					<pen lineWidth="0.0"/>
+				</element>
+				<element kind="textField" uuid="9d4f2e1a-0001-4000-8000-000000000003" mode="Opaque" x="14" y="12" width="36" height="14" forecolor="#FFFFFF" backcolor="#3D3B8E" fontSize="7.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+					<expression><![CDATA[$F{tipo}.toUpperCase()]]></expression>
+				</element>
+				<element kind="textField" uuid="9d4f2e1a-0001-4000-8000-000000000004" x="56" y="10" width="420" height="18" forecolor="#1F1D5C" fontSize="12.0" bold="true" textAdjust="ScaleFont" vTextAlign="Middle">
+					<expression><![CDATA[$F{objetivo}]]></expression>
+				</element>
+				<element kind="textField" uuid="9d4f2e1a-0001-4000-8000-000000000005" x="14" y="30" width="462" height="14" forecolor="#555555" fontSize="8.0" vTextAlign="Middle">
+					<expression><![CDATA[$F{zona}]]></expression>
+				</element>
+				<element kind="textField" uuid="9d4f2e1a-0001-4000-8000-000000000006" x="480" y="10" width="110" height="20" forecolor="#E0A100" fontName="DejaVu Sans" fontSize="14.0" hTextAlign="Right" vTextAlign="Middle">
+					<expression><![CDATA[String.join("", java.util.Collections.nCopies($F{promedio_calificacion}.setScale(0, java.math.RoundingMode.HALF_UP).intValue(), "★")) + String.join("", java.util.Collections.nCopies(5 - $F{promedio_calificacion}.setScale(0, java.math.RoundingMode.HALF_UP).intValue(), "☆"))]]></expression>
+				</element>
+				<element kind="textField" uuid="9d4f2e1a-0001-4000-8000-000000000007" x="594" y="10" width="200" height="20" forecolor="#1F1D5C" fontSize="10.0" bold="true" vTextAlign="Middle">
+					<expression><![CDATA[new java.text.DecimalFormat("0.0").format($F{promedio_calificacion}) + " / 5 · " + $F{total_resenas} + ($F{total_resenas} == 1 ? " reseña" : " reseñas")]]></expression>
+				</element>
+				<element kind="textField" uuid="9d4f2e1a-0001-4000-8000-000000000008" x="480" y="30" width="314" height="14" forecolor="#555555" fontSize="8.0" hTextAlign="Right" vTextAlign="Middle">
+					<expression><![CDATA["Seguridad percibida: " + new java.text.DecimalFormat("0.0").format($F{promedio_seguridad}) + " / 5 (" + Math.round($F{promedio_seguridad}.doubleValue() * 20) + " %) · Verificadas: " + $F{resenas_verificadas} + " de " + $F{total_resenas}]]></expression>
+				</element>
+				<element kind="staticText" uuid="9d4f2e1a-0001-4000-8000-000000000009" x="5" y="54" width="70" height="14" forecolor="#3D3B8E" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Fecha]]></text>
+				</element>
+				<element kind="staticText" uuid="9d4f2e1a-0001-4000-8000-000000000010" x="75" y="54" width="110" height="14" forecolor="#3D3B8E" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Visitante]]></text>
+				</element>
+				<element kind="staticText" uuid="9d4f2e1a-0001-4000-8000-000000000011" x="185" y="54" width="80" height="14" forecolor="#3D3B8E" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Calificación]]></text>
+				</element>
+				<element kind="staticText" uuid="9d4f2e1a-0001-4000-8000-000000000012" x="265" y="54" width="60" height="14" forecolor="#3D3B8E" fontSize="8.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+					<text><![CDATA[Seguridad]]></text>
+				</element>
+				<element kind="staticText" uuid="9d4f2e1a-0001-4000-8000-000000000013" x="325" y="54" width="65" height="14" forecolor="#3D3B8E" fontSize="8.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+					<text><![CDATA[Verificada]]></text>
+				</element>
+				<element kind="staticText" uuid="9d4f2e1a-0001-4000-8000-000000000014" x="395" y="54" width="407" height="14" forecolor="#3D3B8E" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Opinión]]></text>
+				</element>
+				<element kind="line" uuid="9d4f2e1a-0001-4000-8000-000000000015" x="0" y="68" width="802" height="1">
+					<pen lineWidth="0.5" lineColor="#B9B6E3"/>
+				</element>
+			</band>
+		</groupHeader>
+		<groupFooter>
+			<band height="8"/>
+		</groupFooter>
+	</group>
+	<title height="78" splitType="Stretch">
+		<element kind="rectangle" uuid="9d4f2e1a-0004-4000-8000-000000000001" x="0" y="0" width="802" height="56" backcolor="#3D3B8E">
+			<pen lineWidth="0.0"/>
+		</element>
+		<element kind="staticText" uuid="9d4f2e1a-0004-4000-8000-000000000002" x="15" y="6" width="600" height="26" forecolor="#FFFFFF" fontSize="18.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Evaluaciones y Calificaciones]]></text>
+		</element>
+		<element kind="staticText" uuid="9d4f2e1a-0004-4000-8000-000000000003" x="15" y="32" width="600" height="18" forecolor="#F2C14E" fontSize="10.0" vTextAlign="Middle">
+			<text><![CDATA[Rutas Venezuela · Lo que opinan los turistas de rutas e hitos]]></text>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0004-4000-8000-000000000004" x="615" y="6" width="177" height="44" forecolor="#FFFFFF" fontSize="8.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Emitido el\n" + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></expression>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0004-4000-8000-000000000005" x="0" y="62" width="802" height="14" forecolor="#333333" fontSize="9.0">
+			<expression><![CDATA["Filtro: " + ($P{P_TIPO} == null ? "rutas e hitos" : $P{P_TIPO}) + ($P{P_NOMBRE} == null ? "" : " · nombre: " + $P{P_NOMBRE}) + ($P{P_ESTADO} == null ? " · todo el país" : " · estado: " + $P{P_ESTADO})]]></expression>
+		</element>
+	</title>
+	<detail>
+		<band height="20" splitType="Prevent">
+			<element kind="textField" uuid="9d4f2e1a-0005-4000-8000-000000000001" x="5" y="2" width="70" height="16" fontSize="8.0" pattern="dd/MM/yyyy" vTextAlign="Middle">
+				<expression><![CDATA[$F{fecha_emision}]]></expression>
+			</element>
+			<element kind="textField" uuid="9d4f2e1a-0005-4000-8000-000000000002" x="75" y="2" width="110" height="16" fontSize="8.0" vTextAlign="Middle">
+				<expression><![CDATA[$F{visitante}]]></expression>
+			</element>
+			<element kind="textField" uuid="9d4f2e1a-0005-4000-8000-000000000003" x="185" y="2" width="80" height="16" forecolor="#E0A100" fontName="DejaVu Sans" fontSize="10.0" vTextAlign="Middle">
+				<expression><![CDATA[String.join("", java.util.Collections.nCopies($F{calificacion}, "★")) + String.join("", java.util.Collections.nCopies(5 - $F{calificacion}, "☆"))]]></expression>
+			</element>
+			<element kind="textField" uuid="9d4f2e1a-0005-4000-8000-000000000004" x="265" y="2" width="60" height="16" fontSize="8.0" hTextAlign="Center" vTextAlign="Middle">
+				<expression><![CDATA[$F{seguridad_percibida} + " / 5"]]></expression>
+			</element>
+			<element kind="textField" uuid="9d4f2e1a-0005-4000-8000-000000000005" x="325" y="2" width="65" height="16" fontSize="8.0" hTextAlign="Center" vTextAlign="Middle">
+				<expression><![CDATA[$F{recorrido_verificado} ? "Sí" : "No"]]></expression>
+			</element>
+			<element kind="textField" uuid="9d4f2e1a-0005-4000-8000-000000000006" x="395" y="2" width="402" height="16" fontSize="8.0" italic="true" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA["“" + $F{opinion} + "”"]]></expression>
+			</element>
+			<element kind="line" uuid="9d4f2e1a-0005-4000-8000-000000000007" positionType="Float" x="0" y="19" width="802" height="1">
+				<pen lineWidth="0.5" lineStyle="Dotted" lineColor="#D5D3EE"/>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="20" splitType="Stretch">
+		<element kind="line" uuid="9d4f2e1a-0006-4000-8000-000000000001" x="0" y="2" width="802" height="1">
+			<pen lineWidth="0.5" lineColor="#B9B6E3"/>
+		</element>
+		<element kind="staticText" uuid="9d4f2e1a-0006-4000-8000-000000000002" x="0" y="4" width="600" height="14" forecolor="#777777" fontSize="7.0" vTextAlign="Middle">
+			<text><![CDATA[Calificación y seguridad percibida van de 1 a 5. Verificada = el turista hizo el recorrido. Ordenado de mejor a peor calificación.]]></text>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0006-4000-8000-000000000003" x="652" y="4" width="100" height="14" forecolor="#777777" fontSize="7.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Página " + $V{PAGE_NUMBER} + " de"]]></expression>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0006-4000-8000-000000000004" x="752" y="4" width="50" height="14" forecolor="#777777" fontSize="7.0" evaluationTime="Report" vTextAlign="Middle">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="70" splitType="Stretch">
+		<element kind="rectangle" uuid="9d4f2e1a-0007-4000-8000-000000000001" x="0" y="8" width="802" height="56" backcolor="#FDF6E3" radius="6">
+			<pen lineWidth="1.0" lineColor="#F2C14E"/>
+		</element>
+		<element kind="staticText" uuid="9d4f2e1a-0007-4000-8000-000000000002" x="15" y="14" width="400" height="16" forecolor="#3D3B8E" fontSize="11.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Resumen general]]></text>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0007-4000-8000-000000000003" x="15" y="34" width="170" height="24" fontSize="9.0" vTextAlign="Middle">
+			<expression><![CDATA["Reseñas: " + $V{REPORT_COUNT}]]></expression>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0007-4000-8000-000000000004" x="185" y="34" width="200" height="24" fontSize="9.0" vTextAlign="Middle">
+			<expression><![CDATA["Rutas e hitos evaluados: " + ($V{TOT_OBJETIVOS} == null ? 0 : $V{TOT_OBJETIVOS})]]></expression>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0007-4000-8000-000000000005" x="385" y="34" width="200" height="24" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<expression><![CDATA["Promedio general: " + ($V{PROM_CALIFICACION} == null ? "-" : new java.text.DecimalFormat("0.0").format($V{PROM_CALIFICACION}) + " / 5")]]></expression>
+		</element>
+		<element kind="textField" uuid="9d4f2e1a-0007-4000-8000-000000000006" x="585" y="34" width="210" height="24" fontSize="9.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Seguridad percibida: " + ($V{PROM_SEGURIDAD} == null ? "-" : new java.text.DecimalFormat("0.0").format($V{PROM_SEGURIDAD}) + " / 5 (" + Math.round($V{PROM_SEGURIDAD} * 20) + " %)")]]></expression>
+		</element>
+	</summary>
+</jasperReport>

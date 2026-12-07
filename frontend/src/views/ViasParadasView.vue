@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
 import {
   obtener_vias, crear_via, actualizar_via, eliminar_via,
   obtener_paradas, crear_parada, actualizar_parada, eliminar_parada,
@@ -39,6 +41,22 @@ const pestana_activa_vp = ref('vias') // 'vias' | 'paradas'
 // ---- VÍAS ----
 const lista_vias = ref([])
 const cargando_vias = ref(false)
+const {
+  searchQuery: busqueda_vias,
+  page: pagina_vias,
+  pageSize: tamano_vias,
+  totalItems: total_vias,
+  totalPages: total_paginas_vias,
+  startItem: inicio_vias,
+  endItem: fin_vias,
+  paginatedRows: vias_paginadas,
+  toggleSort: ordenar_vias,
+  sortIndicator: ind_vias,
+} = useDataTable(lista_vias, {
+  searchFields: ['nombre', 'tipo', 'tipo_terreno', 'estado', (v) => (v.modos_transporte || []).join(' ')],
+  initialSortKey: 'nombre',
+  initialPageSize: 5,
+})
 const mostrar_formulario_via = ref(false)
 const modo_formulario_via = ref('nuevo')
 const id_via_editando = ref(null)
@@ -145,6 +163,22 @@ async function eliminar_via_boton(id_via) {
 // ---- PARADAS ----
 const lista_paradas = ref([])
 const cargando_paradas = ref(false)
+const {
+  searchQuery: busqueda_paradas,
+  page: pagina_paradas,
+  pageSize: tamano_paradas,
+  totalItems: total_paradas,
+  totalPages: total_paginas_paradas,
+  startItem: inicio_paradas,
+  endItem: fin_paradas,
+  paginatedRows: paradas_paginadas,
+  toggleSort: ordenar_paradas,
+  sortIndicator: ind_paradas,
+} = useDataTable(lista_paradas, {
+  searchFields: ['codigo', 'nombre', 'modalidad', 'nombre_via', 'estado', 'accesibilidad'],
+  initialSortKey: 'nombre',
+  initialPageSize: 5,
+})
 const mostrar_formulario_parada = ref(false)
 const modo_formulario_parada = ref('nuevo')
 const id_parada_editando = ref(null)
@@ -389,9 +423,9 @@ onMounted(async () => {
 
     <!-- ===================== VÍAS ===================== -->
     <div v-if="pestana_activa_vp === 'vias'">
-      <div class="g2">
+      <div :class="(mostrar_formulario_via && rol_normalizado === 'institucion') ? 'g2' : ''">
         <!-- Tabla Vías -->
-        <div class="c" style="padding: 0; overflow: hidden;">
+        <div class="c" style="padding: 0; overflow-x: auto;">
           <div style="padding: 16px 20px 10px; display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0;">Vías registradas</h3>
             <button
@@ -403,18 +437,26 @@ onMounted(async () => {
               {{ mostrar_formulario_via && modo_formulario_via === 'nuevo' ? '— Ocultar' : '+ Nueva vía' }}
             </button>
           </div>
+          <div style="padding: 0 20px 10px;">
+            <input
+              v-model="busqueda_vias"
+              type="text"
+              placeholder="Buscar vía, tipo, terreno, modo..."
+              style="width: 100%; padding: 7px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
+            />
+          </div>
           <table>
             <thead>
               <tr>
-                <th>Nombre</th>
-                <th>Tipo</th>
+                <th style="cursor: pointer;" @click="ordenar_vias('nombre')">Nombre {{ ind_vias('nombre') }}</th>
+                <th style="cursor: pointer;" @click="ordenar_vias('tipo')">Tipo {{ ind_vias('tipo') }}</th>
                 <th>Modos de recorrido</th>
-                <th>Estado</th>
+                <th style="cursor: pointer;" @click="ordenar_vias('estado')">Estado {{ ind_vias('estado') }}</th>
                 <th v-if="rol_normalizado === 'institucion'" style="text-align: right; padding-right: 14px;">Acc.</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="v in lista_vias" :key="v.id">
+              <tr v-for="v in vias_paginadas" :key="v.id">
                 <td><b>{{ v.nombre }}</b><br><small style="color: #8a6a52;">{{ v.tipo_terreno }} · {{ v.longitud_km }} km · Desnivel: {{ v.desnivel_metros || 0 }}m</small></td>
                 <td>{{ v.tipo }}</td>
                 <td>
@@ -426,11 +468,21 @@ onMounted(async () => {
                   <span style="cursor: pointer; color: #C70D0E;" title="Eliminar" @click="eliminar_via_boton(v.id)">🗑</span>
                 </td>
               </tr>
-              <tr v-if="!cargando_vias && lista_vias.length === 0">
+              <tr v-if="!cargando_vias && vias_paginadas.length === 0">
                 <td :colspan="rol_normalizado === 'institucion' ? 5 : 4" style="text-align: center; color: #8a6a52; padding: 20px;">Sin vías registradas.</td>
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="pagina_vias"
+            :pageSize="tamano_vias"
+            :totalItems="total_vias"
+            :totalPages="total_paginas_vias"
+            :startItem="inicio_vias"
+            :endItem="fin_vias"
+            @update:page="(p) => (pagina_vias = p)"
+            @update:pageSize="(s) => (tamano_vias = s)"
+          />
         </div>
 
         <!-- Formulario Vía -->
@@ -509,9 +561,9 @@ onMounted(async () => {
 
     <!-- ===================== PARADAS ===================== -->
     <div v-if="pestana_activa_vp === 'paradas'">
-      <div class="g2">
+      <div :class="(mostrar_formulario_parada && rol_normalizado === 'institucion') ? 'g2' : ''">
         <!-- Tabla Paradas -->
-        <div class="c" style="padding: 0; overflow: hidden;">
+        <div class="c" style="padding: 0; overflow-x: auto;">
           <div style="padding: 16px 20px 10px; display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0;">Paradas registradas</h3>
             <button
@@ -523,19 +575,27 @@ onMounted(async () => {
               {{ mostrar_formulario_parada && modo_formulario_parada === 'nuevo' ? '— Ocultar' : '+ Nueva parada' }}
             </button>
           </div>
+          <div style="padding: 0 20px 10px;">
+            <input
+              v-model="busqueda_paradas"
+              type="text"
+              placeholder="Buscar código, parada, modalidad, vía..."
+              style="width: 100%; padding: 7px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
+            />
+          </div>
           <table>
             <thead>
               <tr>
-                <th>Código / Nombre</th>
-                <th>Modalidad</th>
-                <th>Vía / Ubicación</th>
+                <th style="cursor: pointer;" @click="ordenar_paradas('nombre')">Código / Nombre {{ ind_paradas('nombre') }}</th>
+                <th style="cursor: pointer;" @click="ordenar_paradas('modalidad')">Modalidad {{ ind_paradas('modalidad') }}</th>
+                <th style="cursor: pointer;" @click="ordenar_paradas('nombre_via')">Vía / Ubicación {{ ind_paradas('nombre_via') }}</th>
                 <th>Horario</th>
-                <th>Estado</th>
+                <th style="cursor: pointer;" @click="ordenar_paradas('estado')">Estado {{ ind_paradas('estado') }}</th>
                 <th v-if="rol_normalizado === 'institucion'" style="text-align: right; padding-right: 14px;">Acc.</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="p in lista_paradas" :key="p.id">
+              <tr v-for="p in paradas_paginadas" :key="p.id">
                 <td>
                   <b>{{ p.codigo }}</b> · {{ p.nombre }}<br>
                   <small style="color: #8a6a52;">Bs. {{ p.tarifa.toFixed(2) }} · Frec: {{ p.frecuencia_min }}m · Aforo: {{ p.aforo }}</small>
@@ -555,11 +615,21 @@ onMounted(async () => {
                   <span style="cursor: pointer; color: #C70D0E;" title="Eliminar" @click="eliminar_parada_boton(p.id)">🗑</span>
                 </td>
               </tr>
-              <tr v-if="!cargando_paradas && lista_paradas.length === 0">
+              <tr v-if="!cargando_paradas && paradas_paginadas.length === 0">
                 <td :colspan="rol_normalizado === 'institucion' ? 6 : 5" style="text-align: center; color: #8a6a52; padding: 20px;">Sin paradas registradas.</td>
               </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="pagina_paradas"
+            :pageSize="tamano_paradas"
+            :totalItems="total_paradas"
+            :totalPages="total_paginas_paradas"
+            :startItem="inicio_paradas"
+            :endItem="fin_paradas"
+            @update:page="(p) => (pagina_paradas = p)"
+            @update:pageSize="(s) => (tamano_paradas = s)"
+          />
         </div>
 
         <!-- Formulario Parada -->

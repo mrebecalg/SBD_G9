@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
 import {
   obtener_rutas_fijas,
   crear_ruta_fija,
@@ -166,6 +168,30 @@ const rutas_filtradas_vista = computed(() => {
   return lista_rutas_fijas.value
 })
 
+const {
+  searchQuery: busqueda_rutas,
+  page: pagina_rutas,
+  pageSize: tamano_pagina_rutas,
+  totalItems: total_rutas,
+  totalPages: total_paginas_rutas,
+  startItem: inicio_rutas,
+  endItem: fin_rutas,
+  paginatedRows: rutas_paginadas,
+  toggleSort: ordenar_rutas,
+  sortIndicator: indicador_orden_rutas,
+} = useDataTable(rutas_filtradas_vista, {
+  searchFields: [
+    'nombre',
+    'estado_origen',
+    'municipio_origen',
+    'dificultad',
+    'semaforo',
+    (r) => (r.guias_adscritos || []).join(' '),
+  ],
+  initialSortKey: 'nombre',
+  initialPageSize: 5,
+})
+
 function esta_adscrito(ruta) {
   return (ruta.guias_adscritos || []).includes(nombre_guia_sesion.value)
 }
@@ -220,7 +246,13 @@ onMounted(cargar_rutas_fijas)
       <div class="c" style="padding: 0; overflow: hidden;">
         <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <h3 style="margin: 0;">Rutas fijas</h3>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <input
+              v-model="busqueda_rutas"
+              type="text"
+              placeholder="Buscar ruta, estado, guía..."
+              style="padding: 6px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px; min-width: 210px;"
+            />
             <button
               v-if="rol_normalizado === 'guia'"
               class="btn o"
@@ -235,16 +267,16 @@ onMounted(cargar_rutas_fijas)
         <table>
           <thead>
             <tr>
-              <th>Ruta · Origen</th>
-              <th>Duración / Horario</th>
-              <th>Dificultad</th>
-              <th>Semáforo / Seguridad</th>
+              <th style="cursor: pointer;" @click="ordenar_rutas('nombre')">Ruta · Origen {{ indicador_orden_rutas('nombre') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_rutas('duracion_horas')">Duración / Horario {{ indicador_orden_rutas('duracion_horas') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_rutas('dificultad')">Dificultad {{ indicador_orden_rutas('dificultad') }}</th>
+              <th style="cursor: pointer;" @click="ordenar_rutas('semaforo')">Semáforo / Seguridad {{ indicador_orden_rutas('semaforo') }}</th>
               <th>Guías adscritos</th>
               <th style="text-align: right; padding-right: 14px;">Acc.</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in rutas_filtradas_vista" :key="r.id">
+            <tr v-for="r in rutas_paginadas" :key="r.id">
               <td>
                 <b>{{ r.nombre }}</b><br>
                 <small style="color: #8a6a52;">{{ r.municipio_origen }}, {{ r.estado_origen }}</small>
@@ -308,13 +340,23 @@ onMounted(cargar_rutas_fijas)
                 </template>
               </td>
             </tr>
-            <tr v-if="!cargando_rutas && rutas_filtradas_vista.length === 0">
-              <td colspan="5" style="text-align: center; color: #8a6a52; padding: 24px;">
+            <tr v-if="!cargando_rutas && rutas_paginadas.length === 0">
+              <td colspan="6" style="text-align: center; color: #8a6a52; padding: 24px;">
                 No hay rutas fijas registradas para esta vista.
               </td>
             </tr>
           </tbody>
         </table>
+        <TablePagination
+          :page="pagina_rutas"
+          :pageSize="tamano_pagina_rutas"
+          :totalItems="total_rutas"
+          :totalPages="total_paginas_rutas"
+          :startItem="inicio_rutas"
+          :endItem="fin_rutas"
+          @update:page="(p) => (pagina_rutas = p)"
+          @update:pageSize="(s) => (tamano_pagina_rutas = s)"
+        />
       </div>
 
       <!-- Columna derecha: Contextual según Rol -->
