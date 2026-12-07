@@ -174,9 +174,6 @@ def _cargar_rutas_fijas(cur) -> List[dict]:
         )
         vias_recorridas = [v["id_via"] for v in cur.fetchall()]
 
-        cur.execute("SELECT * FROM public.fn_semaforo_ruta(%s, %s, %s);", key)
-        sem = cur.fetchone() or {}
-
         dur_h = round(r["duracion_estimada"] / 60.0, 1)
         resultado.append(
             {
@@ -194,14 +191,6 @@ def _cargar_rutas_fijas(cur) -> List[dict]:
                 "secuencia_hitos": secuencia,
                 "paradas_usadas": paradas_usadas,
                 "vias_recorridas": vias_recorridas,
-                "semaforo": sem.get("semaforo", "Verde"),
-                "incidencias_activas": int(sem.get("incidencias_activas") or 0),
-                "incidencias_criticas": int(sem.get("incidencias_criticas") or 0),
-                "promedio_seguridad": (
-                    float(sem["promedio_seguridad"])
-                    if sem.get("promedio_seguridad") is not None
-                    else None
-                ),
             }
         )
     return resultado
@@ -616,25 +605,21 @@ def desvincular_guia(ruta_id: int, datos: GuiaAdscripcionEntrada, conn=Depends(g
 @router.get("/api/rutas/buscar-por-elemento")
 def buscar_rutas_por_elemento(elemento: str = Query(..., min_length=1), conn=Depends(get_db)):
     try:
+        termino = elemento.strip().lower()
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM public.fn_buscar_rutas_por_elemento(%s);", (elemento,))
-            coincidencias = cur.fetchall()
-            fijas_idx = {
-                (r["nombre"], r["estado_origen"], r["municipio_origen"]): r
-                for r in _cargar_rutas_fijas(cur)
-            }
-            din_idx = {
-                (r["nombre"], r["estado_origen"], r["municipio_origen"]): r
-                for r in _cargar_rutas_dinamicas(cur)
-            }
-        coinc_fijas = []
-        coinc_din = []
-        for c in coincidencias:
-            key = (c["nombre_ruta"], c["estado_origen"], c["municipio_origen"])
-            if c["tipo_ruta"] == "fija" and key in fijas_idx:
-                coinc_fijas.append(fijas_idx[key])
-            elif c["tipo_ruta"] == "dinamica" and key in din_idx:
-                coinc_din.append(din_idx[key])
+            fijas = _cargar_rutas_fijas(cur)
+            dinamicas = _cargar_rutas_dinamicas(cur)
+        coinc_fijas = [
+            r
+            for r in fijas
+            if any(termino in x.lower() for x in r["secuencia_hitos"] + r["paradas_usadas"])
+            or termino in r["nombre"].lower()
+        ]
+        coinc_din = [
+            r
+            for r in dinamicas
+            if any(termino in x.lower() for x in r["hitos"]) or termino in r["nombre"].lower()
+        ]
         return {
             "elemento": elemento,
             "rutas_fijas": coinc_fijas,
@@ -953,59 +938,6 @@ def eliminar_via(via_id: int, conn=Depends(get_db)):
 # ===========================================================================
 # PARADAS
 # ===========================================================================
-@router.get("/api/movilidad/monitor-transbordo")
-def monitor_transbordo_seguro(conn=Depends(get_db)):
-    """Devuelve paradas bloqueadas por vías en cierre total y rutas afectadas."""
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM public.fn_monitor_transbordo_seguro();")
-            alertas = cur.fetchall()
-            return {"total_alertas": len(alertas), "alertas": alertas}
-    except Exception as e:
-        raise _error_bd(e)
-
-
-@router.get("/api/movilidad/paradas-seguras")
-def paradas_seguras_ruta(
-    nombre_ruta: str = Query(...),
-    estado_origen: str = Query(...),
-    municipio_origen: str = Query(...),
-    conn=Depends(get_db),
-):
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM public.fn_paradas_seguras_ruta(%s, %s, %s);",
-                (nombre_ruta, estado_origen, municipio_origen),
-            )
-            return cur.fetchall()
-    except Exception as e:
-        raise _error_bd(e)
-
-
-@router.get("/api/movilidad/eta-ruta")
-def calcular_eta_ruta(
-    nombre_ruta: str = Query(...),
-    estado_origen: str = Query(...),
-    municipio_origen: str = Query(...),
-    conn=Depends(get_db),
-):
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM public.fn_calcular_eta_ruta(%s, %s, %s);",
-                (nombre_ruta, estado_origen, municipio_origen),
-            )
-            row = cur.fetchone()
-            if not row:
-                raise HTTPException(status_code=404, detail="Ruta no encontrada")
-            return row
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise _error_bd(e)
-
-
 @router.get("/api/paradas")
 def listar_paradas(conn=Depends(get_db)):
     try:

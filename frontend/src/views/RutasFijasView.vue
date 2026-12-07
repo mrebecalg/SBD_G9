@@ -215,9 +215,9 @@ onMounted(cargar_rutas_fijas)
       {{ mensaje_alerta_rutas }}
     </div>
 
-    <div class="g2 l2">
-      <!-- Columna izquierda: Tabla de rutas -->
-      <div class="c" style="padding: 0; overflow: hidden;">
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+      <!-- Tabla de rutas a ancho completo -->
+      <div class="c" style="padding: 0; overflow-x: auto;">
         <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <h3 style="margin: 0;">Rutas fijas</h3>
           <div style="display: flex; align-items: center; gap: 8px;">
