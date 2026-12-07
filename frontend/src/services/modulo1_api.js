@@ -176,6 +176,14 @@ export async function obtener_abiertos_ahora(parametros = {}) {
   return peticion_api('GET', `/abiertos-ahora${armar_consulta(parametros)}`)
 }
 
+// ===========================================================================
+// CONSULTA 5: realidad aumentada. Puntos de anclaje cerca de una posición.
+// parametros: lat, lon, elev (opcional), radio en metros (opcional, máx. 5000)
+// ===========================================================================
+export async function obtener_anclajes_cercanos(parametros) {
+  return peticion_api('GET', `/ar/cercanos${armar_consulta(parametros)}`)
+}
+
 // ---------------------------------------------------------------------------
 // Reportes de Jaspersoft en PDF (backend/modulo1/reportes_pdf.py)
 // ---------------------------------------------------------------------------

@@ -247,7 +247,7 @@ function editar_hito_boton() {
           <div v-for="(r, idx) in rutas_del_hito" :key="r" class="it">
             <span class="n">{{ idx + 1 }}</span>
             <span style="font-weight: 600; flex: 1;">{{ r }}</span>
-            <button class="btn o" style="padding: 4px 10px; font-size: 11px;" @click="emit('navegar', 'rutas')">
+            <button class="btn o" style="padding: 4px 10px; font-size: 11px;" @click="emit('navegar', 'explorar')">
               Ver ruta
             </button>
           </div>
