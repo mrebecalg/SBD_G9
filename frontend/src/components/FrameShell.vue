@@ -39,6 +39,8 @@ const sesion_usuario = inject('sesion_usuario', ref(null))
 const MENU_POR_ROL = {
   visitante: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'hitos', label: 'Hitos Turísticos' },
+    { id: 'abiertos-ahora', label: 'Abiertos Ahora' },
     { id: 'rutas-fijas', label: 'Rutas Fijas' },
     { id: 'ruta-builder', label: 'Mi Ruta' },
     { id: 'recorridos', label: 'Recorridos' },
@@ -53,6 +55,8 @@ const MENU_POR_ROL = {
   ],
   guia: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'hitos', label: 'Hitos Turísticos' },
+    { id: 'abiertos-ahora', label: 'Abiertos Ahora' },
     { id: 'rutas-fijas', label: 'Rutas Fijas' },
     { id: 'vias-paradas', label: 'Vías y Paradas' },
     { id: 'incidencias', label: 'Incidencias' },
@@ -63,6 +67,8 @@ const MENU_POR_ROL = {
   ],
   comercio: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'hitos', label: 'Hitos Turísticos' },
+    { id: 'abiertos-ahora', label: 'Abiertos Ahora' },
     { id: 'rutas-fijas', label: 'Rutas Fijas' },
     { id: 'guias', label: 'Guías Aliados' },
     { id: 'experiencias', label: 'Experiencias Promocionales' },
@@ -72,6 +78,10 @@ const MENU_POR_ROL = {
   ],
   institucion: [
     { id: 'perfil', label: 'Mi Perfil' },
+    { id: 'hitos', label: 'Hitos Turísticos' },
+    { id: 'territorio', label: 'Territorio' },
+    { id: 'categorias', label: 'Categorías de Hitos' },
+    { id: 'abiertos-ahora', label: 'Abiertos Ahora' },
     { id: 'rutas-fijas', label: 'Rutas Fijas' },
     { id: 'vias-paradas', label: 'Vías y Paradas' },
     { id: 'incidencias', label: 'Incidencias' },
