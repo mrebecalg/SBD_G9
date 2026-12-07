@@ -3,6 +3,7 @@ import { computed, onMounted, provide, ref } from 'vue'
 import ModuloPendiente from './components/ModuloPendiente.vue'
 import AbiertosAhoraView from './views/AbiertosAhoraView.vue'
 import VisorRaView from './views/VisorRaView.vue'
+import CalculadoraRutaView from './views/CalculadoraRutaView.vue'
 import CategoriasView from './views/CategoriasView.vue'
 import CredencialesView from './views/CredencialesView.vue'
 import EvaluacionView from './views/EvaluacionView.vue'
@@ -51,7 +52,7 @@ const PANTALLAS_PERMITIDAS_POR_ROL = {
 // Módulo 1 · Territorio e Hitos: todos los roles consultan hitos y
 // "Abiertos ahora"; crear, editar y borrar (hitos, categorías y
 // territorio) solo lo ve la institución (los botones se ocultan en cada vista).
-const PANTALLAS_MODULO1 = new Set(['hitos', 'hito-detalle', 'abiertos-ahora', 'visor-ra'])
+const PANTALLAS_MODULO1 = new Set(['hitos', 'hito-detalle', 'abiertos-ahora', 'visor-ra', 'calculadora-ruta'])
 const PANTALLAS_MODULO1_INSTITUCION = new Set(['hito-form', 'categorias', 'territorio'])
 
 const PANTALLAS_INTEGRACION = new Set([
@@ -339,6 +340,14 @@ onMounted(async () => {
     />
     <VisorRaView
       v-else-if="pantalla_actual === 'visor-ra'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @seleccionar_hito="(id) => (hito_seleccionado_id = id)"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+    <CalculadoraRutaView
+      v-else-if="pantalla_actual === 'calculadora-ruta'"
       :rol_actual="rol_activo.nombre"
       :clave_rol_actual="rol_activo.clave"
       @navegar="navegar_a_pantalla"

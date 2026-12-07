@@ -187,6 +187,17 @@ export async function obtener_abiertos_ahora(parametros = {}) {
 }
 
 // ===========================================================================
+// VALOR AGREGADO: calculadora de duración y secuencia para rutas dinámicas
+// datos: { hitos: [ids en orden], modo, hora_inicio: 'HH:MM', ordenar_por_cercania }
+// Respuesta: { paradas: [...], total_min, traslado_min, espera_min, visita_min, distancia_m, avisos }
+// ===========================================================================
+export async function calcular_ruta_dinamica({ hitos, modo, hora_inicio, ordenar_por_cercania }) {
+  return peticion_api('GET', `/calculadora-ruta${armar_consulta({
+    hitos: hitos.join(','), modo, hora_inicio, ordenar_por_cercania
+  })}`)
+}
+
+// ===========================================================================
 // CONSULTA 5: realidad aumentada. Puntos de anclaje cerca de una posición.
 // parametros: lat, lon, elev (opcional), radio en metros (opcional, máx. 5000)
 // ===========================================================================

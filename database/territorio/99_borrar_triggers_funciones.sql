@@ -2,10 +2,11 @@
 -- Modulo: Territorio
 -- Script 99: BORRA los triggers y funciones del módulo Territorio
 --
--- Deshace 05_triggers_territorio.sql y 06_procedimientos_territorio.sql
+-- Deshace 05_triggers_territorio.sql, 06_procedimientos_territorio.sql,
+-- 07, 08 (calculadora) y 09 (trigger RE-06 de la ruta)
 -- (y lo que dejaba la versión vieja del esquema). No toca tablas ni datos. Se puede correr varias veces.
--- Para volver a crearlos: 05_triggers_territorio.sql y luego
--- 06_procedimientos_territorio.sql.
+-- Para volver a crearlos: 05_triggers_territorio.sql, 06_procedimientos_territorio.sql,
+-- 07_valor_agregado_territorio.sql, 08 y 09, en ese orden.
 
 BEGIN;
 
@@ -62,6 +63,20 @@ DROP FUNCTION  IF EXISTS public.fn_rutas_de_hito(integer);
 DROP FUNCTION  IF EXISTS public.fn_hitos_abiertos_ahora(varchar, varchar, varchar, timestamp);
 DROP FUNCTION  IF EXISTS public.fn_eventos_del_dia(varchar, varchar, varchar, date);
 
+-- 3c. Calculadora de rutas dinámicas (script 08)
+DROP FUNCTION  IF EXISTS public.fn_calcular_ruta_dinamica(integer[], varchar, time, boolean);
+DROP FUNCTION  IF EXISTS public.fn_minutos_visita_hito(integer);
+
+-- 3d. Trigger RE-06 del lado de la ruta (script 09). Los de María Rebeca
+--     (trg_exp_*) no se tocan.
+DO $$
+BEGIN
+    IF to_regclass('public.ruta_incluye') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS tg_re06_ruta_incluye ON public.ruta_incluye;
+    END IF;
+END $$;
+DROP FUNCTION IF EXISTS public.fn_tg_re06_hito_sigue_en_ruta();
+
 -- 4. Función auxiliar
 DROP FUNCTION IF EXISTS public.fn_distancia_m(numeric, numeric, numeric, numeric);
 
@@ -71,4 +86,4 @@ COMMIT;
 SELECT tgrelid::regclass AS tabla, tgname AS trigger_que_queda
 FROM pg_trigger
 WHERE NOT tgisinternal
-  AND tgname LIKE 'tg\_rer%';
+  AND (tgname LIKE 'tg\_rer%' OR tgname = 'tg_re06_ruta_incluye');

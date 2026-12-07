@@ -93,6 +93,11 @@ function elegir(opcion) {
   abierto.value = false
   texto.value = opcion ? opcion.etiqueta : ''
   campo.value?.blur()
+  // Si la pantalla vació el campo al elegir (p. ej. "añadir a la lista"),
+  // el texto tiene que quedar vacío también
+  nextTick(() => {
+    if (!abierto.value) texto.value = seleccionada.value ? seleccionada.value.etiqueta : ''
+  })
 }
 
 function limpiar() {

@@ -13,9 +13,11 @@
 --   RER-08 hito frente a incidencias críticas .... triggers (este script)
 --   RER-31 todo hito tiene al menos una categoría  triggers (este script)
 --
--- PENDIENTE (RE-06 del modelo conceptual): todo hito de una experiencia
--- promocional debe estar en la ruta de esa experiencia
--- (experiencia_engloba_hito vs. ruta_incluye). Falta su trigger.
+-- RE-06 del modelo conceptual (todo hito de una experiencia promocional debe
+-- estar en la ruta de esa experiencia) se cumple con dos grupos de triggers:
+--   lado de la experiencia ... trg_exp_hito_en_ruta y trg_exp_cambio_ruta
+--                              (María Rebeca, database/usuarios/07_...sql)
+--   lado de la ruta .......... tg_re06_ruta_incluye (script 09 de este módulo)
 
 
 
