@@ -225,9 +225,13 @@ INSERT INTO incidencia (
     fecha_prorroga, justificacion_prorroga, estado_proceso, nivel_severidad,
     id_usuario_reporta, id_usuario_verifica, id_hito, id_via
 ) VALUES
-(1, 'Crecida de quebrada bloquea el acceso al sendero de la cueva.', '2026-12-01 08:15:00', '2026-12-10', NULL,         NULL,                                'activo',   'crítico', 'V-21456789',  'G-20009911-2', NULL, 15),
-(2, 'Reparación de adoquines frente al Panteón Nacional.',          '2026-12-02 10:20:00', '2026-12-06', '2026-12-14', 'Demora en suministro de adoquines.', 'activo',   'medio',   'P-FRA552109', 'G-20009911-2', NULL, 2),
-(3, 'Bache en canal derecho sentido este en Av. Universidad.',      '2026-11-20 14:30:00', '2026-11-30', NULL,         NULL,                                'resuelto', 'bajo',    'V-21456789',  'G-20009911-2', NULL, 1);
+(1, 'Crecida de quebrada bloquea el acceso al sendero de la cueva.', '2026-12-01 08:15:00', '2026-12-10', NULL,         NULL,                                'activo',     'crítico', 'V-21456789',     'G-20009911-2', NULL, 15),
+(2, 'Reparación de adoquines frente al Panteón Nacional.',          '2026-12-02 10:20:00', '2026-12-06', '2026-12-14', 'Demora en suministro de adoquines.', 'activo',     'medio',   'P-FRA552109',    'G-20009911-2', NULL, 2),
+(3, 'Bache en canal derecho sentido este en Av. Universidad.',      '2026-11-20 14:30:00', '2026-11-30', NULL,         NULL,                                'resuelto',   'bajo',    'V-21456789',     'G-20009911-2', NULL, 1),
+(6, 'Semáforo intermitente en cruce peatonal de Altamira.',         '2026-12-05 09:00:00', '2026-12-18', NULL,         NULL,                                'activo',     'bajo',    'G-20009911-2',   'G-20009911-2', NULL, 3),
+(7, 'Deslizamiento parcial en curva de la Trasandina hacia San Rafael.', '2026-12-05 14:30:00', '2026-12-16', NULL,    NULL,                                'activo',     'crítico', 'G-20009911-2',   'G-20009911-2', NULL, 11),
+(8, 'Árbol caído reduce el paso en tramo medio del camino de Chuao.','2026-12-06 08:15:00', '2026-12-20', NULL,        NULL,                                'preliminar', 'medio',   'RTN-2001LIC-11', NULL,           NULL, 6),
+(9, 'Reemplazo de luminarias en el Paseo Talavera.',                '2026-11-28 10:00:00', '2026-12-03', NULL,         NULL,                                'resuelto',   'bajo',    'G-20009911-2',   'G-20009911-2', NULL, 8);
 
 INSERT INTO incidencia (
     nro_reporte, narrativa, fecha_hora_deteccion, fecha_prevista_resolucion,
@@ -236,8 +240,11 @@ INSERT INTO incidencia (
 )
 SELECT x.nro, x.nar, x.det::timestamp, x.res::date, NULL, NULL, x.est, x.sev, x.rep, x.ver, h.id_hito, NULL
   FROM (VALUES
-   (4, 'Señalética informativa desgastada en la entrada.',         '2026-12-03 11:00:00', '2026-12-15', 'preliminar', 'bajo',    'P-FRA552109', NULL,           'Plaza Bolívar de Caracas'),
-   (5, 'Andamios de restauración ocupan parte del acceso lateral.', '2026-11-25 09:00:00', '2026-12-01', 'vencido',    'crítico', 'V-21456789',  'G-20009911-2', 'Museo de Arte Contemporáneo')
+   (4,  'Señalética informativa desgastada en la entrada.',         '2026-12-03 11:00:00', '2026-12-15', 'preliminar', 'bajo',    'P-FRA552109',  NULL,           'Plaza Bolívar de Caracas'),
+   (5,  'Andamios de restauración ocupan parte del acceso lateral.', '2026-11-25 09:00:00', '2026-12-01', 'vencido',    'crítico', 'V-21456789',   'G-20009911-2', 'Museo de Arte Contemporáneo'),
+   (10, 'Mantenimiento preventivo de fachada en el acceso norte.',  '2026-12-04 11:20:00', '2026-12-19', 'activo',     'medio',   'G-20009911-2', 'G-20009911-2', 'Catedral de Coro'),
+   (11, 'Filtración en techo del patio central tras lluvias.',      '2026-12-06 10:45:00', '2026-12-15', 'preliminar', 'crítico', 'V-21456789',   NULL,           'Casa Guipuzcoana'),
+   (12, 'Iluminación exterior pendiente en rampa de subida.',       '2026-11-22 15:00:00', '2026-11-30', 'vencido',    'medio',   'G-20009911-2', 'G-20009911-2', 'Fortín Solano')
   ) AS x(nro, nar, det, res, est, sev, rep, ver, hito)
   JOIN hito_turistico h ON h.nombre = x.hito;
 
