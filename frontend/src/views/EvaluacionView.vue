@@ -191,7 +191,9 @@ async function publicarEvaluacion() {
     const resp = await createEvaluacion(payload)
     ok_msg.value = resp.mensaje
     form.opinion = ''
-    await cargarMisEvaluaciones()
+    form.ruta_key = ''
+    form.id_hito = ''
+    await Promise.all([cargarElegibles(), cargarMisEvaluaciones()])
   } catch (err) {
     err_msg.value = err.message || 'No se pudo publicar la evaluación.'
   } finally {
@@ -235,7 +237,7 @@ async function eliminar(ev) {
   try {
     const resp = await deleteEvaluacion(ev.codigo_resena)
     ok_msg.value = resp.mensaje
-    await cargarMisEvaluaciones()
+    await Promise.all([cargarElegibles(), cargarMisEvaluaciones()])
   } catch (err) {
     err_msg.value = err.message || 'No se pudo eliminar la evaluación.'
   }
@@ -266,7 +268,11 @@ onMounted(async () => {
 
     <div v-else-if="!tiene_elegibles" class="c" style="padding: 28px; margin-bottom: 24px; text-align: center;">
       <p style="margin: 0; font-size: 15px; color: #5c4033; line-height: 1.5;">
-        Aún no tienes recorridos completados ni visitas registradas para evaluar. Cuando completes una ruta o canjees un pase en un hito, podrás calificar tu experiencia aquí.
+        {{
+          mis_evaluaciones.length > 0
+            ? 'Ya has evaluado todos los hitos y rutas que has visitado.'
+            : 'Aún no tienes recorridos completados ni visitas registradas para evaluar. Cuando completes una ruta o canjees un pase en un hito, podrás calificar tu experiencia aquí.'
+        }}
       </p>
     </div>
 
