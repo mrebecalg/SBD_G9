@@ -175,3 +175,37 @@ export async function obtener_reporte_modulo1(clave, parametros = {}) {
 export async function obtener_abiertos_ahora(parametros = {}) {
   return peticion_api('GET', `/abiertos-ahora${armar_consulta(parametros)}`)
 }
+
+// ---------------------------------------------------------------------------
+// Reportes de Jaspersoft en PDF (backend/modulo1/reportes_pdf.py)
+// ---------------------------------------------------------------------------
+
+// Reportes que el rol de la sesión puede descargar, con sus filtros
+export async function listar_reportes_pdf() {
+  return peticion_api('GET', '/reportes/pdf')
+}
+
+// Pide el PDF al backend (con el token de la sesión) y lo devuelve como Blob
+export async function obtener_reporte_pdf(clave, filtros = {}) {
+  const token = localStorage.getItem('rv_access_token')
+  const respuesta = await fetch(`${URL_BASE}/reportes/pdf/${cod(clave)}${armar_consulta(filtros)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  })
+  if (!respuesta.ok) {
+    const datos = await respuesta.json().catch(() => ({}))
+    throw new Error(datos.detail || `Error ${respuesta.status}`)
+  }
+  return respuesta.blob()
+}
+
+// Pide el PDF y lo descarga en el navegador
+export async function descargar_reporte_pdf(clave, filtros = {}, nombre_archivo = `${clave}.pdf`) {
+  const archivo = await obtener_reporte_pdf(clave, filtros)
+  const enlace = document.createElement('a')
+  enlace.href = URL.createObjectURL(archivo)
+  enlace.download = nombre_archivo
+  document.body.appendChild(enlace)
+  enlace.click()
+  enlace.remove()
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 1000)
+}

@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
 import TablePagination from '../components/TablePagination.vue'
+import ReportesPdfPanel from '../components/ReportesPdfPanel.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import { getMisInsignias, getReportesModulo3 } from '../services/api.js'
 
@@ -358,6 +359,9 @@ onMounted(cargarReporte)
         </div>
       </div>
     </form>
+
+    <!-- Reportes de Jaspersoft en PDF (Módulo 1, Andrés) -->
+    <ReportesPdfPanel />
 
     <div v-if="err_msg" class="alerta_error">{{ err_msg }}</div>
     <div v-else-if="cargando && !reporte" class="c" style="padding: 28px; text-align: center;">

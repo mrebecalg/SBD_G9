@@ -105,3 +105,41 @@ fuente por defecto el PDF las deja en blanco.
 
 En todos los reportes los filtros de texto no distinguen mayúsculas ni tildes
 y basta escribir una parte del nombre.
+
+## 6. Descargar los reportes desde la app
+
+La pantalla **Reportes** de la app tiene la sección *Reportes en PDF*: cada
+reporte con sus filtros y el botón **Descargar PDF**. El PDF sale del mismo
+`.jrxml`, así que es igual al que se ve en Jaspersoft Studio.
+
+Cómo funciona: el backend (`backend/modulo1/reportes_pdf.py`) llama a
+`reportes/generador/GenerarReporte.java` con los filtros, y este usa
+JasperReports 7 para llenar el reporte con los datos de Supabase (las mismas
+variables `DB_*` de `backend/.env`) y devolver el PDF.
+
+Quién puede descargar cada uno: R1 y R3 solo la institución; R5 cualquier
+usuario con sesión.
+
+### Preparar la máquina (una sola vez)
+
+1. Tener **Java 17 o más nuevo** (`java -version` en una terminal). Si no está,
+   instalar el JDK de https://adoptium.net
+2. Descargar las librerías de JasperReports (unos 21 MB, quedan en
+   `reportes/generador/lib`, que no se sube a git):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File reportes\generador\descargar_librerias.ps1
+   ```
+
+   En Mac o Linux: `bash reportes/generador/descargar_librerias.sh`
+
+3. Arrancar el backend como siempre. Cada PDF tarda unos 5 segundos.
+
+### Agregar otro reporte
+
+1. Guardar el `.jrxml` en `reportes/` (Jaspersoft 7, adaptador `Supabase_SBD_G9`).
+2. Añadir una entrada en `REPORTES_PDF` de `backend/modulo1/reportes_pdf.py`
+   con el título, el archivo, los roles y los filtros (los nombres de los
+   filtros tienen que ser los mismos parámetros del `.jrxml`).
+
+La pantalla lo muestra sola, no hay que tocar el front.

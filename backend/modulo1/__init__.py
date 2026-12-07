@@ -10,15 +10,17 @@ Todos los endpoints quedan bajo /api, igual que los del Módulo 2:
   /api/hitos               hitos turísticos (+ /eventos y /anclajes)
   /api/eventos, /api/anclajes, /api/ar/cercanos
   /api/reportes/modulo1/... reportes (vistas v_rep_*)
+  /api/reportes/pdf/...     reportes de Jaspersoft en PDF (reportes/*.jrxml)
 """
 from fastapi import APIRouter
 
-from . import hitos, reportes, territorio
+from . import hitos, reportes, reportes_pdf, territorio
 from .db import cerrar_pool
 
 router = APIRouter(prefix="/api")
 router.include_router(territorio.router)
 router.include_router(hitos.router)
 router.include_router(reportes.router)
+router.include_router(reportes_pdf.router)
 
 __all__ = ["router", "cerrar_pool"]

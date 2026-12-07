@@ -8,3 +8,7 @@ node_modules/
 dist/
 .env.local
 .vscode/
+
+# Generador de reportes Jaspersoft (se descargan con reportes/generador/descargar_librerias)
+reportes/generador/lib/
+reportes/generador/.cache/
