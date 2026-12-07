@@ -1,0 +1,243 @@
+<!-- Created with Jaspersoft Studio version 7.0.6.final using JasperReports Library version 7.0.6-5d2a603fdc6b3db8f842a83383e594f41891534d  -->
+<!-- Autor: Andrés De La Rosa · Reporte 3: Incidencias Activas por Zona -->
+<jasperReport name="R3_Incidencias_Activas_Por_Zona" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="7c2e1d3b-8a4f-4b72-9c9d-1f2e3a4b5c63">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Supabase_SBD_G9"/>
+	<parameter name="P_ESTADO" class="java.lang.String">
+		<description><![CDATA[Estado (basta parte del nombre; vacío = todo el país)]]></description>
+	</parameter>
+	<parameter name="P_MUNICIPIO" class="java.lang.String">
+		<description><![CDATA[Municipio (basta parte del nombre; vacío = todos)]]></description>
+	</parameter>
+	<parameter name="P_SEVERIDAD" class="java.lang.String">
+		<description><![CDATA[bajo, medio o crítico (vacío = todas)]]></description>
+	</parameter>
+	<parameter name="P_INCLUIR_RESUELTAS" class="java.lang.Boolean">
+		<description><![CDATA[Marcar para ver también las incidencias ya resueltas]]></description>
+		<defaultValueExpression><![CDATA[Boolean.FALSE]]></defaultValueExpression>
+	</parameter>
+	<query language="sql"><![CDATA[-- Incidencias vigentes: todas las que no están resueltas
+-- (activo, preliminar = por verificar, vencido = pasó la fecha límite).
+-- Zona: si la incidencia es sobre un hito, la del hito. Si es sobre una
+-- vía (la vía no tiene ubicación propia), la parroquia de un hito cercano
+-- a alguna parada de esa vía; si no tiene, el municipio de origen de una
+-- ruta que la recorre.
+WITH zona_via AS (
+    SELECT DISTINCT ON (p.id_via)
+           p.id_via, h.nombre_estado, h.nombre_municipio, h.nombre_parroquia
+      FROM parada p
+      JOIN parada_cercana_hito pc ON pc.codigo_oficial_parada = p.codigo_oficial
+      JOIN hito_turistico h       ON h.id_hito = pc.id_hito
+     ORDER BY p.id_via, h.nombre_estado, h.nombre_municipio, h.nombre_parroquia
+),
+ruta_via AS (
+    SELECT DISTINCT ON (rv.id_via)
+           rv.id_via, rv.nombre_estado_origen, rv.nombre_municipio_origen
+      FROM ruta_recorre_via rv
+     ORDER BY rv.id_via, rv.nombre_estado_origen, rv.nombre_municipio_origen
+),
+inc AS (
+    SELECT i.nro_reporte,
+           i.narrativa,
+           i.fecha_hora_deteccion,
+           COALESCE(i.fecha_prorroga, i.fecha_prevista_resolucion)                  AS fecha_limite,
+           i.fecha_prorroga IS NOT NULL                                            AS con_prorroga,
+           i.estado_proceso,
+           i.nivel_severidad,
+           CASE i.nivel_severidad WHEN 'crítico' THEN 1 WHEN 'medio' THEN 2 ELSE 3 END AS orden_severidad,
+           CASE WHEN i.id_hito IS NOT NULL THEN 'Hito: ' || h.nombre
+                ELSE 'Vía: ' || v.nombre || ' (' || v.tipo_via || ', ' || v.estado || ')' END AS lugar_afectado,
+           COALESCE(h.nombre_estado,    zv.nombre_estado,    rv.nombre_estado_origen,    'Sin zona asignada') AS nombre_estado,
+           COALESCE(h.nombre_municipio, zv.nombre_municipio, rv.nombre_municipio_origen, 'Sin zona asignada') AS nombre_municipio,
+           COALESCE(h.nombre_parroquia, zv.nombre_parroquia, '-')                                          AS nombre_parroquia,
+           COALESCE(ins.denominacion_oficial, 'Por verificar')                     AS verificada_por
+      FROM incidencia i
+      LEFT JOIN hito_turistico h ON h.id_hito = i.id_hito
+      LEFT JOIN via v            ON v.id_via = i.id_via
+      LEFT JOIN zona_via zv      ON zv.id_via = i.id_via
+      LEFT JOIN ruta_via rv      ON rv.id_via = i.id_via
+      LEFT JOIN institucion ins  ON ins.id_usuario = i.id_usuario_verifica
+     WHERE (i.estado_proceso <> 'resuelto' OR COALESCE(CAST($P{P_INCLUIR_RESUELTAS} AS boolean), false))
+)
+SELECT inc.*,
+       CASE WHEN estado_proceso = 'resuelto' THEN 0 ELSE GREATEST(CURRENT_DATE - fecha_limite, 0) END AS dias_atraso
+  FROM inc
+ WHERE (CAST($P{P_ESTADO} AS varchar) IS NULL OR translate(lower(nombre_estado), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
+   AND (CAST($P{P_MUNICIPIO} AS varchar) IS NULL OR translate(lower(nombre_municipio), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_MUNICIPIO}), 'áéíóúü', 'aeiouu') || '%')
+   AND (CAST($P{P_SEVERIDAD} AS varchar) IS NULL OR translate(lower(nivel_severidad), 'áéíóúü', 'aeiouu') LIKE translate(lower(left(trim($P{P_SEVERIDAD}), 3)), 'áéíóúü', 'aeiouu') || '%')
+ ORDER BY nombre_estado, nombre_municipio, orden_severidad, nombre_parroquia, fecha_hora_deteccion]]></query>
+	<field name="nro_reporte" class="java.lang.Integer"/>
+	<field name="narrativa" class="java.lang.String"/>
+	<field name="fecha_hora_deteccion" class="java.sql.Timestamp"/>
+	<field name="fecha_limite" class="java.sql.Date"/>
+	<field name="con_prorroga" class="java.lang.Boolean"/>
+	<field name="estado_proceso" class="java.lang.String"/>
+	<field name="nivel_severidad" class="java.lang.String"/>
+	<field name="lugar_afectado" class="java.lang.String"/>
+	<field name="nombre_estado" class="java.lang.String"/>
+	<field name="nombre_municipio" class="java.lang.String"/>
+	<field name="nombre_parroquia" class="java.lang.String"/>
+	<field name="verificada_por" class="java.lang.String"/>
+	<field name="dias_atraso" class="java.lang.Integer"/>
+	<variable name="TOT_CRITICO" calculation="Sum" class="java.lang.Integer">
+		<expression><![CDATA["crítico".equals($F{nivel_severidad}) ? 1 : 0]]></expression>
+	</variable>
+	<variable name="TOT_MEDIO" calculation="Sum" class="java.lang.Integer">
+		<expression><![CDATA["medio".equals($F{nivel_severidad}) ? 1 : 0]]></expression>
+	</variable>
+	<variable name="TOT_BAJO" calculation="Sum" class="java.lang.Integer">
+		<expression><![CDATA["bajo".equals($F{nivel_severidad}) ? 1 : 0]]></expression>
+	</variable>
+	<variable name="TOT_VENCIDAS" calculation="Sum" class="java.lang.Integer">
+		<expression><![CDATA[$F{dias_atraso} > 0 ? 1 : 0]]></expression>
+	</variable>
+	<group name="g_estado">
+		<expression><![CDATA[$F{nombre_estado}]]></expression>
+		<groupHeader>
+			<band height="26">
+				<element kind="rectangle" uuid="7c2e1d3b-0001-4000-8000-000000000001" x="0" y="4" width="802" height="20" backcolor="#7A1F1F">
+					<pen lineWidth="0.0"/>
+				</element>
+				<element kind="textField" uuid="7c2e1d3b-0001-4000-8000-000000000002" x="10" y="4" width="780" height="20" forecolor="#FFFFFF" fontSize="11.0" bold="true" vTextAlign="Middle">
+					<expression><![CDATA["Sin zona asignada".equals($F{nombre_estado}) ? "Sin zona asignada" : "Estado " + $F{nombre_estado}]]></expression>
+				</element>
+			</band>
+		</groupHeader>
+	</group>
+	<group name="g_municipio">
+		<expression><![CDATA[$F{nombre_estado} + "|" + $F{nombre_municipio}]]></expression>
+		<groupHeader>
+			<band height="40">
+				<element kind="textField" uuid="7c2e1d3b-0002-4000-8000-000000000001" x="10" y="2" width="780" height="16" forecolor="#7A1F1F" fontSize="10.0" bold="true" vTextAlign="Middle">
+					<expression><![CDATA["Municipio " + $F{nombre_municipio}]]></expression>
+				</element>
+				<element kind="rectangle" uuid="7c2e1d3b-0002-4000-8000-000000000002" x="0" y="20" width="802" height="18" backcolor="#F6E9E9">
+					<pen lineWidth="0.5" lineColor="#DDBDBD"/>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000003" x="3" y="20" width="27" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Nº]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000004" x="30" y="20" width="85" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Parroquia]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000005" x="115" y="20" width="150" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Lugar afectado]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000006" x="265" y="20" width="215" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Descripción]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000007" x="480" y="20" width="55" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+					<text><![CDATA[Severidad]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000008" x="535" y="20" width="60" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Proceso]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000009" x="595" y="20" width="62" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Detectada]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000010" x="657" y="20" width="85" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Fecha límite]]></text>
+				</element>
+				<element kind="staticText" uuid="7c2e1d3b-0002-4000-8000-000000000011" x="742" y="20" width="57" height="18" forecolor="#7A1F1F" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+					<text><![CDATA[Días de atraso]]></text>
+				</element>
+			</band>
+		</groupHeader>
+		<groupFooter>
+			<band height="10"/>
+		</groupFooter>
+	</group>
+	<title height="78" splitType="Stretch">
+		<element kind="rectangle" uuid="7c2e1d3b-0004-4000-8000-000000000001" x="0" y="0" width="802" height="56" backcolor="#7A1F1F">
+			<pen lineWidth="0.0"/>
+		</element>
+		<element kind="staticText" uuid="7c2e1d3b-0004-4000-8000-000000000002" x="15" y="6" width="600" height="26" forecolor="#FFFFFF" fontSize="18.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Incidencias Activas por Zona]]></text>
+		</element>
+		<element kind="staticText" uuid="7c2e1d3b-0004-4000-8000-000000000003" x="15" y="32" width="600" height="18" forecolor="#F2C14E" fontSize="10.0" vTextAlign="Middle">
+			<text><![CDATA[Rutas Venezuela · Problemas viales y obstáculos vigentes]]></text>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0004-4000-8000-000000000004" x="615" y="6" width="177" height="44" forecolor="#FFFFFF" fontSize="8.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Emitido el\n" + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></expression>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0004-4000-8000-000000000005" x="0" y="62" width="802" height="14" forecolor="#333333" fontSize="9.0">
+			<expression><![CDATA["Ámbito: " + ($P{P_ESTADO} == null ? "todo el país" : "estado " + $P{P_ESTADO} + ($P{P_MUNICIPIO} == null ? "" : ", municipio " + $P{P_MUNICIPIO})) + ($P{P_SEVERIDAD} == null ? "" : " · Severidad: " + $P{P_SEVERIDAD}) + ($P{P_INCLUIR_RESUELTAS} != null && $P{P_INCLUIR_RESUELTAS} ? " · Incluye las resueltas" : "")]]></expression>
+		</element>
+	</title>
+	<detail>
+		<band height="22" splitType="Prevent">
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000001" x="3" y="2" width="27" height="18" fontSize="8.0" vTextAlign="Middle">
+				<expression><![CDATA[$F{nro_reporte}]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000002" x="30" y="2" width="85" height="18" fontSize="8.0" textAdjust="ScaleFont" vTextAlign="Middle">
+				<expression><![CDATA[$F{nombre_parroquia}]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000003" x="115" y="2" width="145" height="18" fontSize="8.0" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{lugar_afectado}]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000004" x="265" y="2" width="210" height="18" fontSize="8.0" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{narrativa}]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000005" mode="Opaque" x="482" y="4" width="51" height="14" forecolor="#FFFFFF" backcolor="#B71C1C" fontSize="7.0" bold="true" hTextAlign="Center" vTextAlign="Middle" printWhenExpression="&quot;crítico&quot;.equals($F{nivel_severidad})">
+				<expression><![CDATA["CRÍTICO"]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000006" mode="Opaque" x="482" y="4" width="51" height="14" forecolor="#FFFFFF" backcolor="#E67E22" fontSize="7.0" bold="true" hTextAlign="Center" vTextAlign="Middle" printWhenExpression="&quot;medio&quot;.equals($F{nivel_severidad})">
+				<expression><![CDATA["MEDIO"]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000007" mode="Opaque" x="482" y="4" width="51" height="14" forecolor="#1B5E20" backcolor="#DCEFD8" fontSize="7.0" bold="true" hTextAlign="Center" vTextAlign="Middle" printWhenExpression="&quot;bajo&quot;.equals($F{nivel_severidad})">
+				<expression><![CDATA["BAJO"]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000008" x="535" y="2" width="60" height="18" fontSize="8.0" vTextAlign="Middle">
+				<expression><![CDATA["preliminar".equals($F{estado_proceso}) ? "por verificar" : $F{estado_proceso}]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000009" x="595" y="2" width="62" height="18" fontSize="8.0" pattern="dd/MM/yyyy" vTextAlign="Middle">
+				<expression><![CDATA[$F{fecha_hora_deteccion}]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000010" x="657" y="2" width="85" height="18" fontSize="8.0" vTextAlign="Middle">
+				<expression><![CDATA[new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{fecha_limite}) + ($F{con_prorroga} ? " (prórroga)" : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="7c2e1d3b-0005-4000-8000-000000000011" x="742" y="2" width="57" height="18" forecolor="#B71C1C" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+				<expression><![CDATA[$F{dias_atraso} > 0 ? String.valueOf($F{dias_atraso}) : "-"]]></expression>
+			</element>
+			<element kind="line" uuid="7c2e1d3b-0005-4000-8000-000000000012" positionType="Float" x="0" y="21" width="802" height="1">
+				<pen lineWidth="0.5" lineStyle="Dotted" lineColor="#DDBDBD"/>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="20" splitType="Stretch">
+		<element kind="line" uuid="7c2e1d3b-0006-4000-8000-000000000001" x="0" y="2" width="802" height="1">
+			<pen lineWidth="0.5" lineColor="#DDBDBD"/>
+		</element>
+		<element kind="staticText" uuid="7c2e1d3b-0006-4000-8000-000000000002" x="0" y="4" width="600" height="14" forecolor="#777777" fontSize="7.0" vTextAlign="Middle">
+			<text><![CDATA[Vigentes = no resueltas. Las vías se ubican por los hitos cercanos a sus paradas o, si no hay, por el municipio de las rutas que las recorren.]]></text>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0006-4000-8000-000000000003" x="652" y="4" width="100" height="14" forecolor="#777777" fontSize="7.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Página " + $V{PAGE_NUMBER} + " de"]]></expression>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0006-4000-8000-000000000004" x="752" y="4" width="50" height="14" forecolor="#777777" fontSize="7.0" evaluationTime="Report" vTextAlign="Middle">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="70" splitType="Stretch">
+		<element kind="rectangle" uuid="7c2e1d3b-0007-4000-8000-000000000001" x="0" y="8" width="802" height="56" backcolor="#FDF6E3" radius="6">
+			<pen lineWidth="1.0" lineColor="#F2C14E"/>
+		</element>
+		<element kind="staticText" uuid="7c2e1d3b-0007-4000-8000-000000000002" x="15" y="14" width="400" height="16" forecolor="#7A1F1F" fontSize="11.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Resumen]]></text>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0007-4000-8000-000000000003" x="15" y="34" width="160" height="24" fontSize="9.0" vTextAlign="Middle">
+			<expression><![CDATA[($P{P_INCLUIR_RESUELTAS} != null && $P{P_INCLUIR_RESUELTAS} ? "Incidencias (con resueltas): " : "Incidencias vigentes: ") + $V{REPORT_COUNT}]]></expression>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0007-4000-8000-000000000004" x="175" y="34" width="130" height="24" forecolor="#B71C1C" fontSize="9.0" bold="true" vTextAlign="Middle">
+			<expression><![CDATA["Críticas: " + ($V{TOT_CRITICO} == null ? 0 : $V{TOT_CRITICO})]]></expression>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0007-4000-8000-000000000005" x="305" y="34" width="130" height="24" forecolor="#B35C00" fontSize="9.0" vTextAlign="Middle">
+			<expression><![CDATA["Medias: " + ($V{TOT_MEDIO} == null ? 0 : $V{TOT_MEDIO})]]></expression>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0007-4000-8000-000000000006" x="435" y="34" width="130" height="24" forecolor="#1B5E20" fontSize="9.0" vTextAlign="Middle">
+			<expression><![CDATA["Bajas: " + ($V{TOT_BAJO} == null ? 0 : $V{TOT_BAJO})]]></expression>
+		</element>
+		<element kind="textField" uuid="7c2e1d3b-0007-4000-8000-000000000007" x="565" y="34" width="230" height="24" fontSize="9.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Pasadas de su fecha límite: " + ($V{TOT_VENCIDAS} == null ? 0 : $V{TOT_VENCIDAS})]]></expression>
+		</element>
+	</summary>
+</jasperReport>
