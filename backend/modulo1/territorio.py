@@ -10,10 +10,16 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg import Error
 from pydantic import BaseModel, Field
 
+from app.core.security import require_roles
+
 from . import reglas
 from .db import error_bd, get_conn
 
 router = APIRouter(prefix="/territorio", tags=["Territorio"])
+
+# Crear, editar y borrar solo lo puede hacer una institución con sesión iniciada.
+# Las consultas (GET) siguen abiertas para todos los roles.
+SOLO_INSTITUCION = [Depends(require_roles(["institucion"]))]
 
 
 class NuevoEstado(BaseModel):
@@ -78,7 +84,7 @@ def listar_parroquias(estado: str, municipio: str, conn=Depends(get_conn)):
 
 
 # ---------------------------------------------------------------- creación
-@router.post("/estados", status_code=201)
+@router.post("/estados", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_estado(body: NuevoEstado, conn=Depends(get_conn)):
     """RER-01: un estado se crea junto con su primer municipio y parroquia."""
     try:
@@ -94,7 +100,7 @@ def crear_estado(body: NuevoEstado, conn=Depends(get_conn)):
     return body
 
 
-@router.post("/estados/{estado}/municipios", status_code=201)
+@router.post("/estados/{estado}/municipios", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_municipio(estado: str, body: NuevoMunicipio, conn=Depends(get_conn)):
     """RER-01: un municipio se crea junto con su primera parroquia."""
     try:
@@ -109,7 +115,7 @@ def crear_municipio(estado: str, body: NuevoMunicipio, conn=Depends(get_conn)):
     return body
 
 
-@router.post("/estados/{estado}/municipios/{municipio}/parroquias", status_code=201)
+@router.post("/estados/{estado}/municipios/{municipio}/parroquias", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_parroquia(estado: str, municipio: str, body: NuevaParroquia, conn=Depends(get_conn)):
     try:
         conn.execute(
@@ -125,14 +131,14 @@ def crear_parroquia(estado: str, municipio: str, body: NuevaParroquia, conn=Depe
 
 
 # ---------------------------------------------------------------- renombrar
-@router.put("/estados/{estado}")
+@router.put("/estados/{estado}", dependencies=SOLO_INSTITUCION)
 def renombrar_estado(estado: str, body: Renombrar, conn=Depends(get_conn)):
     _escribir(conn, [("UPDATE estado SET nombre_estado = %s WHERE nombre_estado = %s",
                       (body.nuevo_nombre, estado))], "Estado no encontrado")
     return {"nombre_estado": body.nuevo_nombre}
 
 
-@router.put("/estados/{estado}/municipios/{municipio}")
+@router.put("/estados/{estado}/municipios/{municipio}", dependencies=SOLO_INSTITUCION)
 def renombrar_municipio(estado: str, municipio: str, body: Renombrar, conn=Depends(get_conn)):
     _escribir(conn, [("""UPDATE municipio SET nombre_municipio = %s
                           WHERE nombre_estado = %s AND nombre_municipio = %s""",
@@ -140,7 +146,7 @@ def renombrar_municipio(estado: str, municipio: str, body: Renombrar, conn=Depen
     return {"nombre_municipio": body.nuevo_nombre}
 
 
-@router.put("/estados/{estado}/municipios/{municipio}/parroquias/{parroquia}")
+@router.put("/estados/{estado}/municipios/{municipio}/parroquias/{parroquia}", dependencies=SOLO_INSTITUCION)
 def renombrar_parroquia(estado: str, municipio: str, parroquia: str, body: Renombrar,
                         conn=Depends(get_conn)):
     _escribir(conn, [("""UPDATE parroquia SET nombre_parroquia = %s
@@ -153,7 +159,7 @@ def renombrar_parroquia(estado: str, municipio: str, parroquia: str, body: Renom
 # Borrar un estado o municipio borra en la misma transacción sus parroquias
 # (y municipios). Si alguna parroquia tiene hitos, la FK lo impide (409).
 
-@router.delete("/estados/{estado}", status_code=204)
+@router.delete("/estados/{estado}", status_code=204, dependencies=SOLO_INSTITUCION)
 def borrar_estado(estado: str, conn=Depends(get_conn)):
     _escribir(conn, [
         ("DELETE FROM parroquia WHERE nombre_estado = %s", (estado,)),
@@ -162,7 +168,7 @@ def borrar_estado(estado: str, conn=Depends(get_conn)):
     ], "Estado no encontrado")
 
 
-@router.delete("/estados/{estado}/municipios/{municipio}", status_code=204)
+@router.delete("/estados/{estado}/municipios/{municipio}", status_code=204, dependencies=SOLO_INSTITUCION)
 def borrar_municipio(estado: str, municipio: str, conn=Depends(get_conn)):
     """RER-01: falla si es el único municipio del estado."""
     reglas.rer01_no_dejar_estado_sin_municipio(conn, estado, municipio)
@@ -172,7 +178,7 @@ def borrar_municipio(estado: str, municipio: str, conn=Depends(get_conn)):
     ], "Municipio no encontrado")
 
 
-@router.delete("/estados/{estado}/municipios/{municipio}/parroquias/{parroquia}", status_code=204)
+@router.delete("/estados/{estado}/municipios/{municipio}/parroquias/{parroquia}", status_code=204, dependencies=SOLO_INSTITUCION)
 def borrar_parroquia(estado: str, municipio: str, parroquia: str, conn=Depends(get_conn)):
     """RER-01: falla si es la única parroquia del municipio."""
     reglas.rer01_no_dejar_municipio_sin_parroquia(conn, estado, municipio, parroquia)

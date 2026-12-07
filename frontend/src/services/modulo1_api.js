@@ -16,6 +16,12 @@ async function peticion_api(metodo, ruta, cuerpo = null) {
     method: metodo,
     headers: { 'Content-Type': 'application/json' }
   }
+  // Token de la sesión (lo guarda services/api.js al iniciar sesión).
+  // El backend lo exige para crear, editar y borrar (solo rol institución).
+  const token = localStorage.getItem('rv_access_token')
+  if (token) {
+    opciones.headers.Authorization = `Bearer ${token}`
+  }
   if (cuerpo !== null) {
     opciones.body = JSON.stringify(cuerpo)
   }

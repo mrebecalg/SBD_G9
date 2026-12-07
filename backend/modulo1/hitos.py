@@ -13,10 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg import Error, errors
 from pydantic import BaseModel, Field
 
+from app.core.security import require_roles
+
 from . import reglas
 from .db import error_bd, get_conn
 
 router = APIRouter(tags=["Hitos"])
+
+# Crear, editar y borrar solo lo puede hacer una institución con sesión iniciada.
+# Las consultas (GET) siguen abiertas para todos los roles.
+SOLO_INSTITUCION = [Depends(require_roles(["institucion"]))]
 
 EstadoHito = Literal["disponible", "en restauración", "clausurado temporalmente", "cerrado permanentemente"]
 
@@ -91,13 +97,13 @@ def listar_categorias(conn=Depends(get_conn)):
     ).fetchall()
 
 
-@router.post("/categorias", status_code=201)
+@router.post("/categorias", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_categoria(c: CategoriaIn, conn=Depends(get_conn)):
     return _escribir(conn, "INSERT INTO categoria_hito VALUES (%s, %s) RETURNING *",
                      (c.nombre_categoria, c.descripcion))
 
 
-@router.put("/categorias/{nombre}")
+@router.put("/categorias/{nombre}", dependencies=SOLO_INSTITUCION)
 def editar_categoria(nombre: str, c: CategoriaIn, conn=Depends(get_conn)):
     # Renombrar se propaga a hito_categoria por ON UPDATE CASCADE
     return _escribir(conn, """UPDATE categoria_hito SET nombre_categoria = %s, descripcion = %s
@@ -105,7 +111,7 @@ def editar_categoria(nombre: str, c: CategoriaIn, conn=Depends(get_conn)):
                      (c.nombre_categoria, c.descripcion, nombre), "Categoría no encontrada")
 
 
-@router.delete("/categorias/{nombre}", status_code=204)
+@router.delete("/categorias/{nombre}", status_code=204, dependencies=SOLO_INSTITUCION)
 def borrar_categoria(nombre: str, conn=Depends(get_conn)):
     # Si algún hito la usa, la FK (RESTRICT) lo impide -> 409
     _escribir(conn, "DELETE FROM categoria_hito WHERE nombre_categoria = %s", (nombre,),
@@ -179,7 +185,7 @@ def ficha_hito(id_hito: int, conn=Depends(get_conn)):
     return hito
 
 
-@router.post("/hitos", status_code=201)
+@router.post("/hitos", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_hito(h: HitoIn, conn=Depends(get_conn)):
     """Inserta el hito y sus categorías en UNA transacción (RER-31)."""
     reglas.rer31_hito_con_categoria(conn, h.categorias)
@@ -204,7 +210,7 @@ def crear_hito(h: HitoIn, conn=Depends(get_conn)):
     return {"id_hito": row["id_hito"]}
 
 
-@router.put("/hitos/{id_hito}")
+@router.put("/hitos/{id_hito}", dependencies=SOLO_INSTITUCION)
 def actualizar_hito(id_hito: int, h: HitoIn, conn=Depends(get_conn)):
     reglas.rer31_hito_con_categoria(conn, h.categorias)
     reglas.rer07_cerrar_hito_sin_eventos(conn, id_hito, h.estado)
@@ -234,7 +240,7 @@ def actualizar_hito(id_hito: int, h: HitoIn, conn=Depends(get_conn)):
     return {"id_hito": id_hito}
 
 
-@router.delete("/hitos/{id_hito}", status_code=204)
+@router.delete("/hitos/{id_hito}", status_code=204, dependencies=SOLO_INSTITUCION)
 def eliminar_hito(id_hito: int, conn=Depends(get_conn)):
     # Borra en cascada sus categorías, eventos y anclajes
     _escribir(conn, "DELETE FROM hito_turistico WHERE id_hito = %s", (id_hito,), "Hito no encontrado")
@@ -249,7 +255,7 @@ def listar_eventos(id_hito: int, vigentes: bool = False, conn=Depends(get_conn))
     return conn.execute(sql + " ORDER BY fecha_inicio", (id_hito,)).fetchall()
 
 
-@router.post("/hitos/{id_hito}/eventos", status_code=201)
+@router.post("/hitos/{id_hito}/eventos", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_evento(id_hito: int, ev: EventoIn, conn=Depends(get_conn)):
     reglas.rer07_evento_en_hito_abierto(conn, id_hito, ev.fecha_fin)
     reglas.rer03_evento_sin_solape(conn, id_hito, ev.nombre_evento, ev.fecha_inicio, ev.fecha_fin)
@@ -259,7 +265,7 @@ def crear_evento(id_hito: int, ev: EventoIn, conn=Depends(get_conn)):
         (id_hito, ev.nombre_evento, ev.descripcion, ev.fecha_inicio, ev.fecha_fin))
 
 
-@router.put("/eventos/{id_evento}")
+@router.put("/eventos/{id_evento}", dependencies=SOLO_INSTITUCION)
 def editar_evento(id_evento: int, ev: EventoIn, conn=Depends(get_conn)):
     actual = conn.execute("SELECT id_hito FROM evento WHERE id_evento = %s", (id_evento,)).fetchone()
     if not actual:
@@ -274,7 +280,7 @@ def editar_evento(id_evento: int, ev: EventoIn, conn=Depends(get_conn)):
         "Evento no encontrado")
 
 
-@router.delete("/eventos/{id_evento}", status_code=204)
+@router.delete("/eventos/{id_evento}", status_code=204, dependencies=SOLO_INSTITUCION)
 def borrar_evento(id_evento: int, conn=Depends(get_conn)):
     _escribir(conn, "DELETE FROM evento WHERE id_evento = %s", (id_evento,), "Evento no encontrado")
 
@@ -287,7 +293,7 @@ def listar_anclajes(id_hito: int, conn=Depends(get_conn)):
     ).fetchall()
 
 
-@router.post("/hitos/{id_hito}/anclajes", status_code=201)
+@router.post("/hitos/{id_hito}/anclajes", status_code=201, dependencies=SOLO_INSTITUCION)
 def crear_anclaje(id_hito: int, a: AnclajeIn, conn=Depends(get_conn)):
     reglas.rer05_anclaje_cubre_hito(conn, id_hito, a.latitud, a.longitud, a.radio_activacion)
     return _escribir(conn,
@@ -298,7 +304,7 @@ def crear_anclaje(id_hito: int, a: AnclajeIn, conn=Depends(get_conn)):
          a.azimut, a.rotacion, a.radio_activacion, a.escala, id_hito))
 
 
-@router.put("/anclajes/{id_anclaje}")
+@router.put("/anclajes/{id_anclaje}", dependencies=SOLO_INSTITUCION)
 def editar_anclaje(id_anclaje: int, a: AnclajeIn, conn=Depends(get_conn)):
     actual = conn.execute("SELECT id_hito FROM punto_anclaje WHERE id_anclaje = %s",
                           (id_anclaje,)).fetchone()
@@ -314,7 +320,7 @@ def editar_anclaje(id_anclaje: int, a: AnclajeIn, conn=Depends(get_conn)):
         "Punto de anclaje no encontrado")
 
 
-@router.delete("/anclajes/{id_anclaje}", status_code=204)
+@router.delete("/anclajes/{id_anclaje}", status_code=204, dependencies=SOLO_INSTITUCION)
 def borrar_anclaje(id_anclaje: int, conn=Depends(get_conn)):
     _escribir(conn, "DELETE FROM punto_anclaje WHERE id_anclaje = %s", (id_anclaje,),
               "Punto de anclaje no encontrado")
