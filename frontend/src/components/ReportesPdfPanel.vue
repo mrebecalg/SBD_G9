@@ -87,7 +87,7 @@ onBeforeUnmount(cerrar_visor)
 <template>
   <section v-if="reportes.length || mensaje_error" class="c no-print reportes-pdf">
     <h3>Reportes en PDF</h3>
-    <p class="sub-pdf">Generados con Jaspersoft. Los filtros vacíos incluyen todo.</p>
+    <p class="sub-pdf">Los filtros vacíos incluyen todos los registros.</p>
 
     <div v-if="mensaje_error" class="error-pdf">{{ mensaje_error }}</div>
 
@@ -121,11 +121,10 @@ onBeforeUnmount(cerrar_visor)
                 <option value="">Todos</option>
                 <option v-for="e in estados" :key="e" :value="e">{{ e }}</option>
               </select>
-              <select v-else-if="f.tipo === 'opciones'" v-model="filtros[r.clave][f.nombre]">
+              <select v-else v-model="filtros[r.clave][f.nombre]">
                 <option value="">Todos</option>
-                <option v-for="o in f.opciones" :key="o" :value="o">{{ o.charAt(0).toUpperCase() + o.slice(1) }}</option>
+                <option v-for="o in f.opciones || []" :key="o" :value="o">{{ o.charAt(0).toUpperCase() + o.slice(1) }}</option>
               </select>
-              <input v-else v-model="filtros[r.clave][f.nombre]" type="text" placeholder="Todos" maxlength="100" />
             </template>
           </div>
         </div>

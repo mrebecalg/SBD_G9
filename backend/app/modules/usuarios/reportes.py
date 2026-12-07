@@ -5,7 +5,7 @@ import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import require_roles
 from app.modules.usuarios.service import _serializar_fila, _traducir_error_pg
 
 router = APIRouter(prefix="/api/reportes", tags=["Reportes"])
@@ -27,7 +27,7 @@ def _filtro_rango_fecha(col: str, fecha_inicio: Optional[date], fecha_fin: Optio
 def reportes_modulo3(
     fecha_inicio: Optional[date] = Query(default=None),
     fecha_fin: Optional[date] = Query(default=None),
-    current_user: Dict[str, str] = Depends(get_current_user),
+    current_user: Dict[str, str] = Depends(require_roles(["guia", "comercio", "institucion"])),
     conn=Depends(get_db),
 ):
     if fecha_inicio and fecha_fin and fecha_inicio > fecha_fin:

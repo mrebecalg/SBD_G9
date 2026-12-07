@@ -24,13 +24,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from app.core.security import get_current_user
+from .db import get_conn
 
 CARPETA_REPORTES = Path(__file__).resolve().parents[2] / "reportes"
 CARPETA_GENERADOR = CARPETA_REPORTES / "generador"
 TIEMPO_MAXIMO = 120  # segundos
 
-# clave -> datos del reporte. Tipos de filtro: fecha, texto, estado (lista de
-# estados de Venezuela), opciones (lista fija) y booleano.
+# clave -> datos del reporte. Tipos de filtro: fecha, estado (lista de estados
+# de Venezuela), opciones (lista fija), catalogo (lista dinámica desde BD) y booleano.
 REPORTES_PDF = {
     "R1": {
         "titulo": "Resumen institucional de visitas",
@@ -41,18 +42,18 @@ REPORTES_PDF = {
             {"nombre": "P_DESDE", "etiqueta": "Desde", "tipo": "fecha"},
             {"nombre": "P_HASTA", "etiqueta": "Hasta", "tipo": "fecha"},
             {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
-            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "texto"},
+            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "catalogo", "catalogo": "municipios"},
         ],
     },
     "R2": {
         "titulo": "Estados de paradas y transporte",
         "descripcion": "Estado operativo de paradas de transporte y vías registradas.",
         "archivo": "R2_estados_paradas_y_vias.jrxml",
-        "roles": ["institucion", "guia", "comercio", "visitante"],
+        "roles": ["institucion", "guia", "comercio"],
         "filtros": [
-            {"nombre": "P_ESTADO_PARADA", "etiqueta": "Estado de parada", "tipo": "texto"},
-            {"nombre": "P_MODALIDAD", "etiqueta": "Modalidad", "tipo": "texto"},
-            {"nombre": "P_ESTADO_VIA", "etiqueta": "Estado de vía", "tipo": "texto"},
+            {"nombre": "P_ESTADO_PARADA", "etiqueta": "Estado de parada", "tipo": "catalogo", "catalogo": "estados_parada"},
+            {"nombre": "P_MODALIDAD", "etiqueta": "Modalidad", "tipo": "catalogo", "catalogo": "modalidades"},
+            {"nombre": "P_ESTADO_VIA", "etiqueta": "Estado de vía", "tipo": "catalogo", "catalogo": "estados_via"},
         ],
     },
     "R3": {
@@ -62,7 +63,7 @@ REPORTES_PDF = {
         "roles": ["institucion"],
         "filtros": [
             {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
-            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "texto"},
+            {"nombre": "P_MUNICIPIO", "etiqueta": "Municipio", "tipo": "catalogo", "catalogo": "municipios"},
             {"nombre": "P_SEVERIDAD", "etiqueta": "Severidad", "tipo": "opciones",
              "opciones": ["bajo", "medio", "crítico"]},
             {"nombre": "P_INCLUIR_RESUELTAS", "etiqueta": "Incluir resueltas", "tipo": "booleano"},
@@ -72,7 +73,7 @@ REPORTES_PDF = {
         "titulo": "Actividad de rutas y recorridos",
         "descripcion": "Resumen de rutas turísticas y recorridos realizados.",
         "archivo": "R4_actividad_rutas_y_recorridos.jrxml",
-        "roles": ["institucion", "guia", "comercio", "visitante"],
+        "roles": ["institucion", "guia", "comercio"],
         "filtros": [
             {"nombre": "P_DESDE", "etiqueta": "Desde", "tipo": "fecha"},
             {"nombre": "P_HASTA", "etiqueta": "Hasta", "tipo": "fecha"},
@@ -85,14 +86,52 @@ REPORTES_PDF = {
         "titulo": "Evaluaciones y calificaciones",
         "descripcion": "Promedio de calificación y seguridad percibida de cada ruta e hito, con sus reseñas.",
         "archivo": "R5_evaluaciones_y_calificaciones.jrxml",
-        "roles": ["institucion", "guia", "comercio", "visitante"],
+        "roles": ["institucion", "guia", "comercio"],
         "filtros": [
             {"nombre": "P_TIPO", "etiqueta": "Tipo", "tipo": "opciones", "opciones": ["ruta", "hito"]},
-            {"nombre": "P_NOMBRE", "etiqueta": "Nombre de la ruta o hito", "tipo": "texto"},
+            {"nombre": "P_NOMBRE", "etiqueta": "Ruta o hito", "tipo": "catalogo", "catalogo": "destinos_eval"},
+            {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
+        ],
+    },
+    "R6": {
+        "titulo": "Disponibilidad de guías por zona",
+        "descripcion": "Directorio de guías certificados con acreditación, trayectoria, tarifa, idiomas, especialidades y rutas.",
+        "archivo": "R6_disponibilidad_guias_zona.jrxml",
+        "roles": ["comercio", "institucion"],
+        "filtros": [
+            {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
+            {"nombre": "P_IDIOMA", "etiqueta": "Idioma", "tipo": "catalogo", "catalogo": "idiomas"},
+            {"nombre": "P_ESPECIALIDAD", "etiqueta": "Especialidad", "tipo": "catalogo", "catalogo": "especialidades"},
+        ],
+    },
+    "R7": {
+        "titulo": "Directorio de comercios aliados",
+        "descripcion": "Comercios aliados con sus experiencias promocionales, precios, cupos, vigencia y rutas asociadas.",
+        "archivo": "R7_directorio_comercios_aliados.jrxml",
+        "roles": ["guia", "comercio", "institucion"],
+        "filtros": [
             {"nombre": "P_ESTADO", "etiqueta": "Estado", "tipo": "estado"},
         ],
     },
 }
+
+CATALOGOS_SQL = {
+    "municipios": "SELECT DISTINCT nombre_municipio FROM municipio WHERE nombre_municipio IS NOT NULL ORDER BY 1",
+    "estados_parada": "SELECT DISTINCT estado FROM parada WHERE estado IS NOT NULL ORDER BY 1",
+    "modalidades": "SELECT DISTINCT modalidad FROM parada WHERE modalidad IS NOT NULL ORDER BY 1",
+    "estados_via": "SELECT DISTINCT estado FROM via WHERE estado IS NOT NULL ORDER BY 1",
+    "destinos_eval": "SELECT DISTINCT nombre FROM (SELECT nombre FROM ruta UNION SELECT nombre FROM hito_turistico) d WHERE nombre IS NOT NULL ORDER BY 1",
+    "idiomas": "SELECT DISTINCT idioma FROM guia_idioma WHERE idioma IS NOT NULL ORDER BY 1",
+    "especialidades": "SELECT DISTINCT especialidad FROM guia_especialidad WHERE especialidad IS NOT NULL ORDER BY 1",
+}
+
+
+def _cargar_catalogos_filtros(conn) -> dict:
+    resultado = {}
+    for clave, sql in CATALOGOS_SQL.items():
+        filas = conn.execute(sql).fetchall()
+        resultado[clave] = [next(iter(f.values())) for f in filas if f]
+    return resultado
 
 router = APIRouter(prefix="/reportes/pdf", tags=["Reportes PDF (Jaspersoft)"])
 
@@ -128,14 +167,37 @@ def _validar(filtro: dict, valor: str) -> str:
 
 
 @router.get("")
-def listar_reportes_pdf(usuario: dict = Depends(get_current_user)):
-    """Reportes que el usuario puede descargar, con sus filtros."""
+def listar_reportes_pdf(
+    usuario: dict = Depends(get_current_user),
+    conn=Depends(get_conn),
+):
+    """Reportes que el usuario puede descargar, con sus filtros poblados dinámicamente."""
     rol = usuario["rol"].lower()
-    return [
-        {"clave": clave, "titulo": r["titulo"], "descripcion": r["descripcion"], "filtros": r["filtros"]}
-        for clave, r in REPORTES_PDF.items()
-        if rol in r["roles"]
-    ]
+    visibles = [(clave, r) for clave, r in REPORTES_PDF.items() if rol in r["roles"]]
+    if not visibles:
+        return []
+
+    catalogos = _cargar_catalogos_filtros(conn)
+    salida = []
+    for clave, r in visibles:
+        filtros_resueltos = []
+        for f in r["filtros"]:
+            if f["tipo"] == "catalogo":
+                filtros_resueltos.append({
+                    "nombre": f["nombre"],
+                    "etiqueta": f["etiqueta"],
+                    "tipo": "opciones",
+                    "opciones": catalogos.get(f["catalogo"], []),
+                })
+            else:
+                filtros_resueltos.append(f)
+        salida.append({
+            "clave": clave,
+            "titulo": r["titulo"],
+            "descripcion": r["descripcion"],
+            "filtros": filtros_resueltos,
+        })
+    return salida
 
 
 @router.get("/{clave}")

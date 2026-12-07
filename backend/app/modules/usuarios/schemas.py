@@ -388,6 +388,7 @@ class GuiaDirectorioItem(BaseModel):
     idiomas: List[str]
     especialidades: List[str]
     municipios_rutas: List[str]
+    rutas_asignadas: List[str] = Field(default_factory=list)
     costo_estimado: Optional[float] = None
 
 

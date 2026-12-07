@@ -53,7 +53,6 @@ const MENU_POR_ROL = {
     { id: 'credenciales', label: 'Mis Credenciales' },
     { id: 'evaluacion', label: 'Emitir Evaluación' },
     { id: 'comunidad', label: 'Valoraciones' },
-    { id: 'reportes', label: 'Reportes' },
   ],
   guia: [
     { id: 'perfil', label: 'Mi Perfil' },
@@ -67,6 +66,7 @@ const MENU_POR_ROL = {
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
+    { id: 'resumen', label: 'Resumen' },
     { id: 'reportes', label: 'Reportes' },
   ],
   comercio: [
@@ -80,6 +80,7 @@ const MENU_POR_ROL = {
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Validar Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
+    { id: 'resumen', label: 'Resumen' },
     { id: 'reportes', label: 'Reportes' },
   ],
   institucion: [
@@ -97,6 +98,7 @@ const MENU_POR_ROL = {
     { id: 'experiencias', label: 'Experiencias Promocionales' },
     { id: 'credenciales', label: 'Credenciales' },
     { id: 'comunidad', label: 'Valoraciones' },
+    { id: 'resumen', label: 'Resumen' },
     { id: 'reportes', label: 'Reportes' },
   ],
 }

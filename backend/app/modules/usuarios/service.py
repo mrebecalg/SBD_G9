@@ -447,6 +447,18 @@ def actualizar_perfil(
                 )
 
             if rol == "visitante":
+                if "grupo_sanguineo" in campos_enviados and data.grupo_sanguineo is not None:
+                    cur.execute(
+                        "SELECT grupo_sanguineo FROM visitante WHERE id_usuario = %s;",
+                        (id_usuario,),
+                    )
+                    fila_actual = cur.fetchone()
+                    if fila_actual and data.grupo_sanguineo != fila_actual["grupo_sanguineo"]:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="El grupo sanguíneo es un dato fijo tras el registro y no puede modificarse.",
+                        )
+
                 updates: List[str] = []
                 params: List[Any] = []
                 mapa_visitante = {
@@ -457,7 +469,6 @@ def actualizar_perfil(
                     "pais_origen": lambda v: v.strip(),
                     "idioma_origen": lambda v: v.strip(),
                     "telefono_emergencia": lambda v: v.strip(),
-                    "grupo_sanguineo": lambda v: v,
                 }
                 for campo, transform in mapa_visitante.items():
                     if campo in campos_enviados:
@@ -730,6 +741,15 @@ def listar_guias_directorio(
                         ),
                         ARRAY[]::VARCHAR[]
                     ) AS municipios_rutas,
+                    COALESCE(
+                        ARRAY(
+                            SELECT DISTINCT gar.nombre_ruta
+                            FROM guia_acompana_ruta gar
+                            WHERE gar.id_usuario_guia = g.id_usuario
+                            ORDER BY gar.nombre_ruta
+                        ),
+                        ARRAY[]::VARCHAR[]
+                    ) AS rutas_asignadas,
                     {costo_expr}
                 FROM guia g
                 {where_sql}
@@ -837,6 +857,24 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
                 """
             )
             guias = [_serializar_fila(dict(g)) for g in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT nombre_estado
+                FROM estado
+                ORDER BY nombre_estado;
+                """
+            )
+            estados = [r["nombre_estado"] for r in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT nombre_municipio, nombre_estado
+                FROM municipio
+                ORDER BY nombre_municipio, nombre_estado;
+                """
+            )
+            municipios = [_serializar_fila(dict(m)) for m in cur.fetchall()]
     except psycopg2.Error as exc:
         raise _traducir_error_pg(exc)
 
@@ -845,6 +883,8 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
         "hitos": hitos,
         "comercios": comercios,
         "guias": guias,
+        "estados": estados,
+        "municipios": municipios,
     }
 
 

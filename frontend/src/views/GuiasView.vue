@@ -1,8 +1,9 @@
 <script setup>
-import { computed, inject, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
 import TablePagination from '../components/TablePagination.vue'
-import { getGuias } from '../services/api.js'
+import { useDataTable } from '../composables/useDataTable.js'
+import { getCatalogos, getGuias } from '../services/api.js'
 
 defineProps({
   rol_actual: { type: String, default: 'Visitante' },
@@ -35,118 +36,213 @@ const subtitulo_pagina = computed(() => {
   return ''
 })
 
+function parsearZona(zona) {
+  const texto = String(zona || '').trim()
+  const idx = texto.lastIndexOf(',')
+  if (idx === -1) {
+    return { municipio: texto, estado: '' }
+  }
+  return {
+    municipio: texto.slice(0, idx).trim(),
+    estado: texto.slice(idx + 1).trim(),
+  }
+}
+
+function municipiosDeGuia(g) {
+  const set = new Set()
+  const { municipio } = parsearZona(g.zona_asignada)
+  if (municipio) set.add(municipio)
+  for (const m of g.municipios_rutas || []) {
+    if (m && String(m).trim()) set.add(String(m).trim())
+  }
+  return Array.from(set)
+}
+
+const todos_guias = ref([])
+const catalogo_estados = ref([])
+const catalogo_municipios = ref([])
+const catalogo_rutas = ref([])
+const cargando = ref(false)
+const error_msg = ref('')
+
 const filtros = reactive({
-  search: '',
+  estado: '',
   municipio: '',
-  zona: '',
+  ruta: '',
   idioma: '',
   especialidad: '',
   horas: '',
 })
 
-const sort_by = ref('nombre')
-const sort_dir = ref('asc')
-const page = ref(1)
-const page_size = ref(10)
-
-const items = ref([])
-const total = ref(0)
-const cargando = ref(false)
-const error_msg = ref('')
-
-const total_paginas = computed(() => Math.max(1, Math.ceil(total.value / page_size.value)))
-const start_item = computed(() => (total.value === 0 ? 0 : (page.value - 1) * page_size.value + 1))
-const end_item = computed(() => (total.value === 0 ? 0 : Math.min(page.value * page_size.value, total.value)))
 const mostrando_costo = computed(
   () => !es_institucion.value && filtros.horas !== '' && Number(filtros.horas) > 0
 )
 
-// Resumen administrativo para Institución calculado con los datos cargados
+// Catálogos completos de BD ordenados alfabéticamente (en cascada Estado -> Municipio -> Ruta)
+const estados_opts = computed(() =>
+  [...catalogo_estados.value].sort((a, b) => a.localeCompare(b, 'es'))
+)
+
+const municipios_opts = computed(() => {
+  const base = filtros.estado
+    ? catalogo_municipios.value.filter((m) => m.nombre_estado === filtros.estado)
+    : catalogo_municipios.value
+  const set = new Set(base.map((m) => m.nombre_municipio).filter(Boolean))
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+const rutas_opts = computed(() => {
+  const base = catalogo_rutas.value.filter((r) => {
+    if (filtros.estado && r.estado !== filtros.estado) return false
+    if (filtros.municipio && r.municipio !== filtros.municipio) return false
+    return true
+  })
+  const set = new Set(base.map((r) => r.nombre_ruta).filter(Boolean))
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+const idiomas_opts = computed(() => {
+  const set = new Set()
+  for (const g of todos_guias.value) {
+    for (const i of g.idiomas || []) {
+      if (i && String(i).trim()) set.add(String(i).trim())
+    }
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+const especialidades_opts = computed(() => {
+  const set = new Set()
+  for (const g of todos_guias.value) {
+    for (const e of g.especialidades || []) {
+      if (e && String(e).trim()) set.add(String(e).trim())
+    }
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+// Reset en cascada si cambia Estado o Municipio
+watch(
+  () => filtros.estado,
+  () => {
+    if (filtros.municipio && !municipios_opts.value.includes(filtros.municipio)) {
+      filtros.municipio = ''
+    }
+    if (filtros.ruta && !rutas_opts.value.includes(filtros.ruta)) {
+      filtros.ruta = ''
+    }
+  }
+)
+
+watch(
+  () => filtros.municipio,
+  () => {
+    if (filtros.ruta && !rutas_opts.value.includes(filtros.ruta)) {
+      filtros.ruta = ''
+    }
+  }
+)
+
+const guias_filtrados = computed(() =>
+  todos_guias.value.filter((g) => {
+    if (filtros.estado && parsearZona(g.zona_asignada).estado !== filtros.estado) {
+      return false
+    }
+    if (filtros.municipio && !municipiosDeGuia(g).includes(filtros.municipio)) {
+      return false
+    }
+    if (filtros.ruta && !(g.rutas_asignadas || []).includes(filtros.ruta)) {
+      return false
+    }
+    if (filtros.idioma && !(g.idiomas || []).includes(filtros.idioma)) {
+      return false
+    }
+    if (filtros.especialidad && !(g.especialidades || []).includes(filtros.especialidad)) {
+      return false
+    }
+    return true
+  })
+)
+
+const tabla_guias = useDataTable(guias_filtrados, {
+  searchFields: [
+    (g) => `${g.nombre || ''} ${g.apellido || ''}`,
+    'acreditacion_oficial',
+    'zona_asignada',
+    'rtn',
+    'licencia',
+    'idiomas',
+    'especialidades',
+    'rutas_asignadas',
+    'municipios_rutas',
+  ],
+  sortAccessors: {
+    nombre: (g) => `${g.nombre || ''} ${g.apellido || ''}`,
+    zona_asignada: (g) => g.zona_asignada,
+    anios_trayectoria: (g) => Number(g.anios_trayectoria ?? 0),
+    tarifa_horaria: (g) => Number(g.tarifa_horaria ?? 0),
+  },
+  initialSortKey: 'nombre',
+  initialSortDir: 'asc',
+  initialPageSize: 10,
+})
+
+watch(
+  () => [filtros.estado, filtros.municipio, filtros.ruta, filtros.idioma, filtros.especialidad],
+  () => {
+    tabla_guias.page.value = 1
+  }
+)
+
+// Resumen administrativo para Institución calculado con los resultados actuales
 const zonas_cubiertas = computed(() => {
-  const set = new Set(items.value.map((g) => g.zona_asignada).filter(Boolean))
+  const set = new Set(tabla_guias.sortedRows.value.map((g) => g.zona_asignada).filter(Boolean))
   return set.size
 })
 
 const promedio_trayectoria = computed(() => {
-  if (items.value.length === 0) return '0.0'
-  const suma = items.value.reduce((acc, g) => acc + Number(g.anios_trayectoria || 0), 0)
-  return (suma / items.value.length).toFixed(1)
+  const lista = tabla_guias.sortedRows.value
+  if (lista.length === 0) return '0.0'
+  const suma = lista.reduce((acc, g) => acc + Number(g.anios_trayectoria || 0), 0)
+  return (suma / lista.length).toFixed(1)
 })
+
+function costoEstimadoDe(g) {
+  if (!mostrando_costo.value) return null
+  return Number(g.tarifa_horaria || 0) * Number(filtros.horas)
+}
 
 async function cargarGuias() {
   cargando.value = true
   error_msg.value = ''
   try {
-    const params = {
-      search: filtros.search,
-      municipio: filtros.municipio,
-      zona: filtros.zona,
-      idioma: filtros.idioma,
-      especialidad: filtros.especialidad,
-      page: page.value,
-      page_size: page_size.value,
-      sort_by: sort_by.value,
-      sort_dir: sort_dir.value,
+    const [respGuias, respCat] = await Promise.all([
+      getGuias({ page: 1, page_size: 50 }),
+      getCatalogos().catch(() => null),
+    ])
+    todos_guias.value = respGuias.items || []
+    if (respCat) {
+      catalogo_estados.value = respCat.estados || []
+      catalogo_municipios.value = respCat.municipios || []
+      catalogo_rutas.value = respCat.rutas || []
     }
-    if (mostrando_costo.value) {
-      params.horas = Number(filtros.horas)
-    }
-    const resp = await getGuias(params)
-    items.value = resp.items || []
-    total.value = resp.total ?? 0
   } catch (err) {
     error_msg.value = err.message || 'Error al cargar los guías.'
-    items.value = []
-    total.value = 0
+    todos_guias.value = []
   } finally {
     cargando.value = false
   }
 }
 
-function aplicarFiltros() {
-  page.value = 1
-  cargarGuias()
-}
-
 function limpiarFiltros() {
-  filtros.search = ''
+  tabla_guias.searchQuery.value = ''
+  filtros.estado = ''
   filtros.municipio = ''
-  filtros.zona = ''
+  filtros.ruta = ''
   filtros.idioma = ''
   filtros.especialidad = ''
   filtros.horas = ''
-  sort_by.value = 'nombre'
-  sort_dir.value = 'asc'
-  page.value = 1
-  cargarGuias()
-}
-
-function ordenarPor(campo) {
-  if (sort_by.value === campo) {
-    sort_dir.value = sort_dir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    sort_by.value = campo
-    sort_dir.value = 'asc'
-  }
-  page.value = 1
-  cargarGuias()
-}
-
-function iconoOrden(campo) {
-  if (sort_by.value !== campo) return '⇅'
-  return sort_dir.value === 'asc' ? '▲' : '▼'
-}
-
-function cambiarPagina(nueva) {
-  if (nueva < 1 || nueva > total_paginas.value) return
-  page.value = nueva
-  cargarGuias()
-}
-
-function cambiarTamanoPagina(nuevo) {
-  page_size.value = nuevo
-  page.value = 1
-  cargarGuias()
+  tabla_guias.page.value = 1
 }
 
 onMounted(cargarGuias)
@@ -167,7 +263,7 @@ onMounted(cargarGuias)
     <div v-if="es_institucion" class="kpi-grid-inst">
       <div class="kpi-card">
         <div class="kpi-label">Total de guías certificados</div>
-        <div class="kpi-valor">{{ total }}</div>
+        <div class="kpi-valor">{{ tabla_guias.totalItems.value }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Zonas cubiertas (en vista)</div>
@@ -179,44 +275,72 @@ onMounted(cargarGuias)
       </div>
     </div>
 
-    <!-- Panel de filtros -->
-    <form class="c" style="padding: 20px; margin-bottom: 20px;" @submit.prevent="aplicarFiltros">
-      <div class="filtros-grid">
+    <!-- Panel de filtros reactivos en cascada -->
+    <div class="c" style="padding: 20px; margin-bottom: 20px;">
+      <!-- Fila 1: Búsqueda general a ancho completo (100%) -->
+      <div class="busqueda-full">
+        <label>Búsqueda general</label>
+        <input
+          v-model="tabla_guias.searchQuery.value"
+          type="text"
+          placeholder="Buscar por nombre, apellido, acreditación, zona asignada, ruta, idioma o especialidad..."
+        />
+      </div>
+
+      <!-- Filas inferiores: Desplegables en cascada + horas -->
+      <div class="filtros-grid" style="margin-top: 14px;">
         <div>
-          <label>Búsqueda general</label>
-          <input v-model="filtros.search" type="text" placeholder="Nombre, apellido, acreditación o zona" />
+          <label>Estado</label>
+          <select v-model="filtros.estado">
+            <option value="">Todos los estados</option>
+            <option v-for="est in estados_opts" :key="est" :value="est">{{ est }}</option>
+          </select>
         </div>
+
         <div>
           <label>Municipio</label>
-          <input v-model="filtros.municipio" type="text" placeholder="Ej. Libertador, Miranda, Rangel" />
+          <select v-model="filtros.municipio">
+            <option value="">Todos los municipios</option>
+            <option v-for="mun in municipios_opts" :key="mun" :value="mun">{{ mun }}</option>
+          </select>
         </div>
+
         <div>
-          <label>Zona geográfica</label>
-          <input v-model="filtros.zona" type="text" placeholder="Ej. Libertador, Distrito Capital" />
+          <label>Ruta</label>
+          <select v-model="filtros.ruta">
+            <option value="">Todas las rutas</option>
+            <option v-for="r in rutas_opts" :key="r" :value="r">{{ r }}</option>
+          </select>
         </div>
+
         <div>
           <label>Idioma</label>
-          <input v-model="filtros.idioma" type="text" placeholder="Ej. Español, Inglés, Alemán" />
+          <select v-model="filtros.idioma">
+            <option value="">Todos los idiomas</option>
+            <option v-for="idi in idiomas_opts" :key="idi" :value="idi">{{ idi }}</option>
+          </select>
         </div>
+
         <div>
           <label>Especialidad</label>
-          <input v-model="filtros.especialidad" type="text" placeholder="Ej. Ecoturismo, Patrimonio" />
+          <select v-model="filtros.especialidad">
+            <option value="">Todas las especialidades</option>
+            <option v-for="esp in especialidades_opts" :key="esp" :value="esp">{{ esp }}</option>
+          </select>
         </div>
+
         <div v-if="!es_institucion">
           <label>Horas a contratar</label>
           <input v-model="filtros.horas" type="number" min="0.5" step="0.5" placeholder="Ej. 3" />
         </div>
       </div>
 
-      <div class="row end" style="margin-top: 16px; gap: 10px;">
+      <div class="row end" style="margin-top: 14px; gap: 10px;">
         <button type="button" class="act" @click="limpiarFiltros">
           Limpiar filtros
         </button>
-        <button type="submit" class="btn r" :disabled="cargando">
-          {{ cargando ? 'Buscando...' : 'Buscar guías' }}
-        </button>
       </div>
-    </form>
+    </div>
 
     <div v-if="error_msg" class="alerta_error">
       {{ error_msg }}
@@ -228,13 +352,21 @@ onMounted(cargarGuias)
         <thead>
           <tr>
             <th>RTN / Licencia</th>
-            <th class="ordenable" @click="ordenarPor('nombre')">Nombre completo {{ iconoOrden('nombre') }}</th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('nombre')">
+              Nombre completo <span class="sort-ind">{{ tabla_guias.sortIndicator('nombre') }}</span>
+            </th>
             <th>Acreditación oficial</th>
-            <th class="ordenable" @click="ordenarPor('zona_asignada')">Zona asignada {{ iconoOrden('zona_asignada') }}</th>
-            <th class="ordenable" @click="ordenarPor('anios_trayectoria')">Trayectoria (años) {{ iconoOrden('anios_trayectoria') }}</th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('zona_asignada')">
+              Zona asignada <span class="sort-ind">{{ tabla_guias.sortIndicator('zona_asignada') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('anios_trayectoria')">
+              Trayectoria (años) <span class="sort-ind">{{ tabla_guias.sortIndicator('anios_trayectoria') }}</span>
+            </th>
             <th>Especialidades</th>
             <th>Idiomas</th>
-            <th class="ordenable" @click="ordenarPor('tarifa_horaria')">Tarifa horaria {{ iconoOrden('tarifa_horaria') }}</th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('tarifa_horaria')">
+              Tarifa horaria <span class="sort-ind">{{ tabla_guias.sortIndicator('tarifa_horaria') }}</span>
+            </th>
             <th>Rutas adscritas</th>
           </tr>
         </thead>
@@ -242,10 +374,20 @@ onMounted(cargarGuias)
           <tr v-if="cargando">
             <td colspan="9" class="celda-centro">Cargando padrón de guías...</td>
           </tr>
-          <tr v-else-if="items.length === 0">
-            <td colspan="9" class="celda-centro">No se encontraron guías registrados con los filtros aplicados.</td>
+          <tr v-else-if="tabla_guias.paginatedRows.value.length === 0">
+            <td colspan="9" class="celda-centro">
+              <div>No hay guías con estos parámetros de búsqueda.</div>
+              <button
+                type="button"
+                class="act"
+                style="margin-top: 10px; padding: 5px 12px; font-size: 12px;"
+                @click="limpiarFiltros"
+              >
+                Limpiar filtros
+              </button>
+            </td>
           </tr>
-          <tr v-for="g in items" :key="g.id_usuario">
+          <tr v-for="g in tabla_guias.paginatedRows.value" :key="g.id_usuario">
             <td>
               <code class="codigo-mini">{{ g.id_usuario }}</code>
               <div class="subtexto">{{ g.rtn }} · {{ g.licencia }}</div>
@@ -266,7 +408,10 @@ onMounted(cargarGuias)
             </td>
             <td><strong>$ {{ Number(g.tarifa_horaria).toFixed(2) }}</strong></td>
             <td>
-              <div v-if="g.municipios_rutas && g.municipios_rutas.length" class="chips-mini">
+              <div v-if="g.rutas_asignadas && g.rutas_asignadas.length" class="chips-mini">
+                <span v-for="r in g.rutas_asignadas" :key="r" class="chip-mini">{{ r }}</span>
+              </div>
+              <div v-else-if="g.municipios_rutas && g.municipios_rutas.length" class="chips-mini">
                 <span v-for="m in g.municipios_rutas" :key="m" class="chip-mini">{{ m }}</span>
               </div>
               <span v-else class="subtexto">—</span>
@@ -275,14 +420,14 @@ onMounted(cargarGuias)
         </tbody>
       </table>
       <TablePagination
-        :page="page"
-        :page-size="page_size"
-        :total-items="total"
-        :total-pages="total_paginas"
-        :start-item="start_item"
-        :end-item="end_item"
-        @update:page="cambiarPagina"
-        @update:page-size="cambiarTamanoPagina"
+        :page="tabla_guias.page.value"
+        :page-size="tabla_guias.pageSize.value"
+        :total-items="tabla_guias.totalItems.value"
+        :total-pages="tabla_guias.totalPages.value"
+        :start-item="tabla_guias.startItem.value"
+        :end-item="tabla_guias.endItem.value"
+        @update:page="(p) => (tabla_guias.page.value = p)"
+        @update:page-size="(s) => (tabla_guias.pageSize.value = s)"
       />
     </div>
 
@@ -291,14 +436,22 @@ onMounted(cargarGuias)
       <table class="tabla-guias">
         <thead>
           <tr>
-            <th class="ordenable" @click="ordenarPor('nombre')">Guía {{ iconoOrden('nombre') }}</th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('nombre')">
+              Guía <span class="sort-ind">{{ tabla_guias.sortIndicator('nombre') }}</span>
+            </th>
             <th>Acreditación</th>
-            <th class="ordenable" @click="ordenarPor('zona_asignada')">Zona asignada {{ iconoOrden('zona_asignada') }}</th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('zona_asignada')">
+              Zona asignada <span class="sort-ind">{{ tabla_guias.sortIndicator('zona_asignada') }}</span>
+            </th>
             <th>Rutas / Municipios</th>
             <th>Idiomas</th>
             <th>Especialidades</th>
-            <th class="ordenable" @click="ordenarPor('anios_trayectoria')">Trayectoria {{ iconoOrden('anios_trayectoria') }}</th>
-            <th class="ordenable" @click="ordenarPor('tarifa_horaria')">Tarifa/h {{ iconoOrden('tarifa_horaria') }}</th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('anios_trayectoria')">
+              Trayectoria <span class="sort-ind">{{ tabla_guias.sortIndicator('anios_trayectoria') }}</span>
+            </th>
+            <th class="ordenable" @click="tabla_guias.toggleSort('tarifa_horaria')">
+              Tarifa/h <span class="sort-ind">{{ tabla_guias.sortIndicator('tarifa_horaria') }}</span>
+            </th>
             <th v-if="mostrando_costo">Costo estimado ({{ filtros.horas }}h)</th>
             <th v-if="es_comercio">Acción</th>
           </tr>
@@ -309,12 +462,20 @@ onMounted(cargarGuias)
               Cargando guías...
             </td>
           </tr>
-          <tr v-else-if="items.length === 0">
+          <tr v-else-if="tabla_guias.paginatedRows.value.length === 0">
             <td :colspan="(mostrando_costo ? 9 : 8) + (es_comercio ? 1 : 0)" class="celda-centro">
-              No se encontraron guías con los filtros seleccionados.
+              <div>No hay guías con estos parámetros de búsqueda.</div>
+              <button
+                type="button"
+                class="act"
+                style="margin-top: 10px; padding: 5px 12px; font-size: 12px;"
+                @click="limpiarFiltros"
+              >
+                Limpiar filtros
+              </button>
             </td>
           </tr>
-          <tr v-for="g in items" :key="g.id_usuario">
+          <tr v-for="g in tabla_guias.paginatedRows.value" :key="g.id_usuario">
             <td>
               <strong>{{ g.nombre }} {{ g.apellido }}</strong>
               <div class="subtexto">{{ g.rtn }} · {{ g.licencia }}</div>
@@ -322,7 +483,10 @@ onMounted(cargarGuias)
             <td>{{ g.acreditacion_oficial }}</td>
             <td>{{ g.zona_asignada }}</td>
             <td>
-              <div v-if="g.municipios_rutas && g.municipios_rutas.length" class="chips-mini">
+              <div v-if="g.rutas_asignadas && g.rutas_asignadas.length" class="chips-mini">
+                <span v-for="r in g.rutas_asignadas" :key="r" class="chip-mini">{{ r }}</span>
+              </div>
+              <div v-else-if="g.municipios_rutas && g.municipios_rutas.length" class="chips-mini">
                 <span v-for="m in g.municipios_rutas" :key="m" class="chip-mini">{{ m }}</span>
               </div>
               <span v-else class="subtexto">—</span>
@@ -341,7 +505,7 @@ onMounted(cargarGuias)
             <td><strong>$ {{ Number(g.tarifa_horaria).toFixed(2) }}</strong></td>
             <td v-if="mostrando_costo">
               <strong style="color: #0B54B8;">
-                $ {{ g.costo_estimado !== null && g.costo_estimado !== undefined ? Number(g.costo_estimado).toFixed(2) : '—' }}
+                $ {{ Number(costoEstimadoDe(g)).toFixed(2) }}
               </strong>
             </td>
             <td v-if="es_comercio">
@@ -358,20 +522,26 @@ onMounted(cargarGuias)
         </tbody>
       </table>
       <TablePagination
-        :page="page"
-        :page-size="page_size"
-        :total-items="total"
-        :total-pages="total_paginas"
-        :start-item="start_item"
-        :end-item="end_item"
-        @update:page="cambiarPagina"
-        @update:page-size="cambiarTamanoPagina"
+        :page="tabla_guias.page.value"
+        :page-size="tabla_guias.pageSize.value"
+        :total-items="tabla_guias.totalItems.value"
+        :total-pages="tabla_guias.totalPages.value"
+        :start-item="tabla_guias.startItem.value"
+        :end-item="tabla_guias.endItem.value"
+        @update:page="(p) => (tabla_guias.page.value = p)"
+        @update:page-size="(s) => (tabla_guias.pageSize.value = s)"
       />
     </div>
   </FrameShell>
 </template>
 
 <style scoped>
+.busqueda-full {
+  width: 100%;
+}
+.busqueda-full input {
+  width: 100%;
+}
 .kpi-grid-inst {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -439,6 +609,11 @@ onMounted(cargarGuias)
 }
 .tabla-guias th.ordenable:hover {
   background: #f2e8da;
+}
+.sort-ind {
+  font-size: 11px;
+  color: #8a6a52;
+  margin-left: 3px;
 }
 .celda-centro {
   text-align: center !important;

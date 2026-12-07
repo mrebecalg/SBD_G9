@@ -16,6 +16,7 @@ import LoginView from './views/LoginView.vue'
 import RecorridosView from './views/RecorridosView.vue'
 import RegisterProfileView from './views/RegisterProfileView.vue'
 import ReportesView from './views/ReportesView.vue'
+import ResumenView from './views/ResumenView.vue'
 import RouteBuilderView from './views/RouteBuilderView.vue'
 import RutasExplorarView from './views/RutasExplorarView.vue'
 import RutasFijasView from './views/RutasFijasView.vue'
@@ -41,10 +42,10 @@ const MAPA_ROLES = {
 }
 
 const PANTALLAS_PERMITIDAS_POR_ROL = {
-  visitante: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'evaluacion', 'comunidad', 'reportes']),
-  guia: new Set(['perfil', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
-  comercio: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
-  institucion: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'reportes']),
+  visitante: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'evaluacion', 'comunidad']),
+  guia: new Set(['perfil', 'experiencias', 'credenciales', 'comunidad', 'resumen', 'reportes']),
+  comercio: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'resumen', 'reportes']),
+  institucion: new Set(['perfil', 'guias', 'experiencias', 'credenciales', 'comunidad', 'resumen', 'reportes']),
 }
 
 // Módulo 1 · Territorio e Hitos: todos los roles consultan hitos y
@@ -101,6 +102,12 @@ function navegar_a_pantalla(destino_nombre) {
 
   if (destino_nombre === 'guias' && usuario_autenticado.value.rol === 'guia') {
     pantalla_actual.value = 'experiencias'
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    return
+  }
+
+  if ((destino_nombre === 'reportes' || destino_nombre === 'resumen') && usuario_autenticado.value.rol === 'visitante') {
+    pantalla_actual.value = 'perfil'
     window.scrollTo({ top: 0, behavior: 'smooth' })
     return
   }
@@ -211,7 +218,16 @@ onMounted(async () => {
       @cerrar_sesion="cerrar_sesion_usuario"
     />
 
-    <!-- 7. Reportes -->
+    <!-- 7. Resumen de Actividad -->
+    <ResumenView
+      v-else-if="pantalla_actual === 'resumen'"
+      :rol_actual="rol_activo.nombre"
+      :clave_rol_actual="rol_activo.clave"
+      @navegar="navegar_a_pantalla"
+      @cerrar_sesion="cerrar_sesion_usuario"
+    />
+
+    <!-- 7.5 Reportes en PDF -->
     <ReportesView
       v-else-if="pantalla_actual === 'reportes'"
       :rol_actual="rol_activo.nombre"
