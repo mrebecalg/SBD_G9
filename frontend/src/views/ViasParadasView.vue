@@ -3,7 +3,8 @@ import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
 import {
   obtener_vias, crear_via, actualizar_via, eliminar_via,
-  obtener_paradas, crear_parada, actualizar_parada, eliminar_parada
+  obtener_paradas, crear_parada, actualizar_parada, eliminar_parada,
+  obtener_monitor_transbordo
 } from '../services/modulo2_api.js'
 
 const props = defineProps({
@@ -23,6 +24,16 @@ const rol_normalizado = computed(() => {
 // ---- Estado general ----
 const mensaje_info = ref('')
 const color_info = ref('ok')
+const alertas_transbordo = ref([])
+
+async function cargar_monitor_transbordo() {
+  try {
+    const resp = await obtener_monitor_transbordo()
+    alertas_transbordo.value = resp.alertas || []
+  } catch {
+    alertas_transbordo.value = []
+  }
+}
 const pestana_activa_vp = ref('vias') // 'vias' | 'paradas'
 
 // ---- VÍAS ----
@@ -304,6 +315,7 @@ function mostrar_mensaje(msg, tipo = 'ok') {
 onMounted(async () => {
   await cargar_vias()
   await cargar_paradas()
+  await cargar_monitor_transbordo()
 })
 </script>
 
@@ -326,6 +338,39 @@ onMounted(async () => {
     <!-- Banner de Rol -->
     <div v-if="rol_normalizado !== 'institucion'" class="ban" style="margin-bottom: 16px; background: #fffdf5; border-color: #f7aa2b; color: #8a5a00;">
       ℹ <b>Modo Consulta ({{ rol_actual }}):</b> Puedes consultar vías operativas, horarios de paradas, equipamiento y elevación. El alta y modificación de infraestructura corresponde al Observatorio Institucional.
+    </div>
+
+    <!-- Monitor de Transbordo Seguro -->
+    <div
+      class="c"
+      style="margin-bottom: 18px; padding: 14px 18px; border-left: 4px solid #c70d0e; background: #fff8f8;"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <h3 style="margin: 0; font-size: 15px; color: #991b1b;">
+          🛡 Monitor de Transbordo Seguro ({{ alertas_transbordo.length }} parada(s) bloqueada(s))
+        </h3>
+        <button class="btn o" style="padding: 4px 10px; font-size: 11px;" @click="cargar_monitor_transbordo">
+          Actualizar monitor
+        </button>
+      </div>
+      <p v-if="!alertas_transbordo.length" style="margin: 8px 0 0; font-size: 12.5px; color: #166534;">
+        ✓ Todas las paradas asociadas a vías operativas están habilitadas para transbordo.
+      </p>
+      <div v-else style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div
+          v-for="alerta in alertas_transbordo"
+          :key="alerta.codigo_parada"
+          style="background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; font-size: 12.5px;"
+        >
+          <b>{{ alerta.nombre_parada }}</b> ({{ alerta.codigo_parada }} · {{ alerta.modalidad }}) —
+          Estado actual: <span class="chip r" style="font-size: 10px;">{{ alerta.estado_parada }}</span>
+          por cierre total en <b>{{ alerta.nombre_via }}</b>.
+          <div style="margin-top: 4px; color: #7f1d1d;">
+            <b>Rutas afectadas:</b>
+            {{ alerta.rutas_afectadas.length ? alerta.rutas_afectadas.join(' · ') : 'Ninguna ruta asignada actualmente' }}
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Pestañas Vías / Paradas -->

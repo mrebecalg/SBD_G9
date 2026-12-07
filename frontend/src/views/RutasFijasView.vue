@@ -170,6 +170,12 @@ function esta_adscrito(ruta) {
   return (ruta.guias_adscritos || []).includes(nombre_guia_sesion.value)
 }
 
+function estilo_semaforo(semaforo) {
+  if (semaforo === 'Rojo') return 'background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;'
+  if (semaforo === 'Amarillo') return 'background:#fef9c3;color:#854d0e;border:1px solid #fde047;'
+  return 'background:#dcfce7;color:#166534;border:1px solid #86efac;'
+}
+
 async function adscribirme_boton(ruta) {
   try {
     await adscribir_guia_ruta_fija(ruta.id, nombre_guia_sesion.value)
@@ -213,7 +219,7 @@ onMounted(cargar_rutas_fijas)
       <!-- Columna izquierda: Tabla de rutas -->
       <div class="c" style="padding: 0; overflow: hidden;">
         <div style="padding: 20px 20px 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-          <h3 style="margin: 0;">Rutas fijas curadas</h3>
+          <h3 style="margin: 0;">Rutas fijas</h3>
           <div style="display: flex; align-items: center; gap: 8px;">
             <button
               v-if="rol_normalizado === 'guia'"
@@ -232,6 +238,7 @@ onMounted(cargar_rutas_fijas)
               <th>Ruta · Origen</th>
               <th>Duración / Horario</th>
               <th>Dificultad</th>
+              <th>Semáforo / Seguridad</th>
               <th>Guías adscritos</th>
               <th style="text-align: right; padding-right: 14px;">Acc.</th>
             </tr>
@@ -247,6 +254,15 @@ onMounted(cargar_rutas_fijas)
                 <small style="color: #8a6a52;">Inicio ideal: {{ r.mejor_hora || '08:00' }}</small>
               </td>
               <td><span :class="['chip', color_dificultad(r.dificultad)]">{{ r.dificultad }}</span></td>
+              <td>
+                <span class="chip" :style="estilo_semaforo(r.semaforo)" style="font-size: 11px; font-weight: 700;">
+                  {{ r.semaforo === 'Rojo' ? '🔴' : r.semaforo === 'Amarillo' ? '🟡' : '🟢' }}
+                  {{ r.semaforo || 'Verde' }} ({{ r.incidencias_activas ?? 0 }})
+                </span><br>
+                <small style="color: #8a6a52;">
+                  {{ r.promedio_seguridad != null ? `Seguridad: ${r.promedio_seguridad} / 5` : 'Sin reseñas aún' }}
+                </small>
+              </td>
               <td>
                 <div style="display: flex; flex-wrap: wrap; gap: 3px;">
                   <span
@@ -395,7 +411,7 @@ onMounted(cargar_rutas_fijas)
       <div v-else-if="rol_normalizado === 'guia'" class="c">
         <h3>Panel del Guía / Baquiano</h3>
         <p style="font-size: 13px; color: #5c4632;">
-          Como guía certificado, puedes adscribirte a las rutas fijas curadas para acompañar a los visitantes y narrar la historia del recorrido.
+          Como guía certificado, puedes adscribirte a las rutas fijas para acompañar a los visitantes y narrar la historia del recorrido.
         </p>
         <div class="f" style="margin-top: 12px;">
           <div class="s2">
@@ -415,7 +431,7 @@ onMounted(cargar_rutas_fijas)
 
       <!-- Columna derecha para Visitante: Invitación a Ruta Dinámica -->
       <div v-else-if="rol_normalizado === 'visitante'" class="c">
-        <h3>Rutas Fijas Curadas por Expertos</h3>
+        <h3>Rutas Fijas</h3>
         <p style="font-size: 13px; color: #5c4632;">
           Las rutas fijas son itinerarios permanentes diseñados por especialistas e instituciones. Puedes iniciar un recorrido en cualquiera de ellas o diseñar tu propio itinerario personalizado.
         </p>

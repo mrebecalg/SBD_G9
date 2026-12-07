@@ -441,3 +441,28 @@ DROP TRIGGER IF EXISTS tg_incidencia_validar ON public.incidencia;
 CREATE TRIGGER tg_incidencia_validar
     BEFORE INSERT OR UPDATE ON public.incidencia
     FOR EACH ROW EXECUTE FUNCTION public.fn_tg_incidencia_validar();
+
+
+-- =====================================================================
+-- Monitor de Transbordo Seguro: bloqueo automático de paradas cuando su
+-- vía pasa a 'cierre total'
+-- =====================================================================
+CREATE OR REPLACE FUNCTION public.fn_tg_via_cierre_bloquea_paradas()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.estado = 'cierre total' THEN
+        UPDATE public.parada
+           SET estado = 'fuera de servicio'
+         WHERE id_via = NEW.id_via
+           AND estado <> 'fuera de servicio';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tg_via_cierre_bloquea_paradas ON public.via;
+CREATE TRIGGER tg_via_cierre_bloquea_paradas
+    AFTER INSERT OR UPDATE OF estado ON public.via
+    FOR EACH ROW EXECUTE FUNCTION public.fn_tg_via_cierre_bloquea_paradas();

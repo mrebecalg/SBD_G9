@@ -117,6 +117,9 @@ export async function eliminar_via(id_via) {
 export async function obtener_paradas() {
   return peticion_api('GET', '/paradas')
 }
+export async function obtener_monitor_transbordo() {
+  return peticion_api('GET', '/movilidad/monitor-transbordo')
+}
 export async function crear_parada(datos_parada) {
   return peticion_api('POST', '/paradas', datos_parada)
 }

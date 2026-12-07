@@ -1,33 +1,324 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import TablePagination from '../components/TablePagination.vue'
+import { useDataTable } from '../composables/useDataTable.js'
+import { getMisInsignias, getReportesModulo3 } from '../services/api.js'
 
-const props = defineProps({
-  rol_actual: { type: String, default: 'Institución' },
-  clave_rol_actual: { type: String, default: 'i' }
+defineProps({
+  rol_actual: { type: String, default: 'Visitante' },
+  clave_rol_actual: { type: String, default: 'v' },
 })
 
-const emit = defineEmits(['navegar', 'cambiar_rol', 'cerrar_sesion'])
+const emit = defineEmits(['navegar', 'cerrar_sesion'])
 
-const reporte_seleccionado_id = ref('r1')
+const filtros = reactive({
+  fecha_inicio: '',
+  fecha_fin: '',
+})
 
-const lista_reportes_disponibles = [
-  { id: 'r1', etiqueta: 'R1 · Visitas' },
-  { id: 'r2', etiqueta: 'R2 · Transporte' },
-  { id: 'r3', etiqueta: 'R3 · Incidencias' },
-  { id: 'r4', etiqueta: 'R4 · Guías' },
-  { id: 'r5', etiqueta: 'R5 · Evaluaciones' },
-  { id: 'r6', etiqueta: 'R6 · Comercios' },
-  { id: 'r7', etiqueta: 'R7 · Actividad' }
-]
+const reporte = ref(null)
+const insignias = ref(null)
+const cargando = ref(false)
+const err_msg = ref('')
 
-function exportar_reporte_pdf_boton() {
-  alert('Generando y descargando PDF del reporte...')
+const rol = computed(() => reporte.value?.rol || '')
+const kpis = computed(() => reporte.value?.kpis || {})
+const tablas = computed(() => reporte.value?.tablas || {})
+
+// Tablas interactivas (búsqueda, ordenamiento y paginado) por sección de reporte
+const tabla_rep_cred = useDataTable(
+  computed(() => tablas.value.historial_credenciales || []),
+  {
+    searchFields: ['codigo', 'nombre_hito', 'fecha_visita', 'estado'],
+    sortAccessors: {
+      codigo: (r) => r.codigo,
+      nombre_hito: (r) => r.nombre_hito,
+      fecha_visita: (r) => `${r.fecha_visita || ''}T${String(r.hora_visita || '00:00').slice(0, 5)}`,
+      numero_beneficiarios: (r) => Number(r.numero_beneficiarios ?? 0),
+      monto: (r) => Number(r.monto ?? 0),
+      estado: (r) => r.estado,
+    },
+    initialSortKey: 'fecha_visita',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_eval = useDataTable(
+  computed(() => tablas.value.resumen_evaluaciones || []),
+  {
+    searchFields: ['codigo_resena', 'tipo', 'objetivo', 'opinion', 'fecha_emision'],
+    sortAccessors: {
+      fecha_emision: (r) => r.fecha_emision,
+      tipo: (r) => r.tipo,
+      objetivo: (r) => r.objetivo,
+      calificacion: (r) => Number(r.calificacion ?? 0),
+      seguridad_percibida: (r) => Number(r.seguridad_percibida ?? 0),
+    },
+    initialSortKey: 'fecha_emision',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_exp = useDataTable(
+  computed(() => tablas.value.desempeno_experiencias || []),
+  {
+    searchFields: ['titulo', 'nombre_ruta', 'fecha_activacion', 'fecha_vencimiento'],
+    sortAccessors: {
+      titulo: (r) => r.titulo,
+      nombre_ruta: (r) => r.nombre_ruta,
+      precio_neto: (r) => Number(r.precio_neto ?? 0),
+      cupos_disponibles_hoy: (r) => Number(r.cupos_disponibles_hoy ?? 0),
+      fecha_vencimiento: (r) => r.fecha_vencimiento,
+    },
+    initialSortKey: 'fecha_vencimiento',
+    initialSortDir: 'asc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_canjes = useDataTable(
+  computed(() => tablas.value.ultimos_canjes || []),
+  {
+    searchFields: ['codigo', 'nombre_hito', 'nombre_visitante', 'fecha_hora_canje'],
+    sortAccessors: {
+      codigo: (r) => r.codigo,
+      nombre_hito: (r) => r.nombre_hito,
+      nombre_visitante: (r) => r.nombre_visitante,
+      fecha_hora_canje: (r) => r.fecha_hora_canje,
+      numero_beneficiarios: (r) => Number(r.numero_beneficiarios ?? 0),
+      monto: (r) => Number(r.monto ?? 0),
+    },
+    initialSortKey: 'fecha_hora_canje',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_zonas = useDataTable(
+  computed(() => tablas.value.guias_por_zona || []),
+  {
+    searchFields: ['zona_asignada'],
+    sortAccessors: {
+      zona_asignada: (r) => r.zona_asignada,
+      total_guias: (r) => Number(r.total_guias ?? 0),
+      tarifa_promedio: (r) => Number(r.tarifa_promedio ?? 0),
+      trayectoria_promedio: (r) => Number(r.trayectoria_promedio ?? 0),
+    },
+    initialSortKey: 'total_guias',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_ranking = useDataTable(
+  computed(() => tablas.value.ranking_valorados || []),
+  {
+    searchFields: ['tipo', 'objetivo', 'ultima_evaluacion'],
+    sortAccessors: {
+      tipo: (r) => r.tipo,
+      objetivo: (r) => r.objetivo,
+      total_resenas: (r) => Number(r.total_resenas ?? 0),
+      promedio_calificacion: (r) => Number(r.promedio_calificacion ?? 0),
+      promedio_seguridad: (r) => Number(r.promedio_seguridad ?? 0),
+      ultima_evaluacion: (r) => r.ultima_evaluacion,
+    },
+    initialSortKey: 'promedio_calificacion',
+    initialSortDir: 'desc',
+    initialPageSize: 5,
+  }
+)
+
+const tabla_rep_vigentes = useDataTable(
+  computed(() => tablas.value.experiencias_vigentes || []),
+  {
+    searchFields: ['titulo', 'comercio', 'nombre_ruta', 'fecha_vencimiento'],
+    sortAccessors: {
+      titulo: (r) => r.titulo,
+      comercio: (r) => r.comercio,
+      nombre_ruta: (r) => r.nombre_ruta,
+      precio_neto: (r) => Number(r.precio_neto ?? 0),
+      cupos_disponibles_hoy: (r) => Number(r.cupos_disponibles_hoy ?? 0),
+      fecha_vencimiento: (r) => r.fecha_vencimiento,
+    },
+    initialSortKey: 'fecha_vencimiento',
+    initialSortDir: 'asc',
+    initialPageSize: 5,
+  }
+)
+
+async function cargarReporte() {
+  cargando.value = true
+  err_msg.value = ''
+  try {
+    reporte.value = await getReportesModulo3({
+      fecha_inicio: filtros.fecha_inicio,
+      fecha_fin: filtros.fecha_fin,
+    })
+    if (reporte.value?.rol === 'visitante') {
+      try {
+        insignias.value = await getMisInsignias()
+      } catch {
+        insignias.value = null
+      }
+    } else {
+      insignias.value = null
+    }
+  } catch (err) {
+    err_msg.value = err.message || 'No se pudieron cargar los reportes.'
+  } finally {
+    cargando.value = false
+  }
 }
 
-function imprimir_reporte_boton() {
+function limpiarFiltros() {
+  filtros.fecha_inicio = ''
+  filtros.fecha_fin = ''
+  cargarReporte()
+}
+
+function escaparCsv(val) {
+  if (val === null || val === undefined) return ''
+  const texto = String(val).replace(/"/g, '""')
+  return /[",\n\r]/.test(texto) ? `"${texto}"` : texto
+}
+
+function construirSeccionCsv(titulo, encabezados, filas) {
+  const lineas = [escaparCsv(titulo), encabezados.map(escaparCsv).join(',')]
+  for (const fila of filas) {
+    lineas.push(fila.map(escaparCsv).join(','))
+  }
+  lineas.push('')
+  return lineas.join('\r\n')
+}
+
+function exportarCsv() {
+  if (!reporte.value) return
+  const secciones = []
+
+  if (rol.value === 'visitante') {
+    secciones.push(
+      construirSeccionCsv(
+        'Historial de Credenciales',
+        ['Código', 'Hito', 'Fecha', 'Hora', 'Beneficiarios', 'Monto', 'Estado'],
+        tabla_rep_cred.sortedRows.value.map((c) => [
+          c.codigo,
+          c.nombre_hito,
+          c.fecha_visita,
+          String(c.hora_visita || '').slice(0, 5),
+          c.numero_beneficiarios,
+          Number(c.monto).toFixed(2),
+          c.estado,
+        ])
+      )
+    )
+    secciones.push(
+      construirSeccionCsv(
+        'Resumen de Evaluaciones',
+        ['Código', 'Tipo', 'Objetivo', 'Calificación', 'Seguridad', 'Fecha', 'Opinión'],
+        tabla_rep_eval.sortedRows.value.map((e) => [
+          e.codigo_resena,
+          e.tipo,
+          e.objetivo,
+          e.calificacion,
+          e.seguridad_percibida,
+          e.fecha_emision,
+          e.opinion,
+        ])
+      )
+    )
+  } else if (rol.value === 'guia' || rol.value === 'comercio') {
+    secciones.push(
+      construirSeccionCsv(
+        'Desempeño de Experiencias Promocionales',
+        ['Título', 'Ruta', 'Precio Neto', 'Cupo Máximo', 'Cupos Disponibles Hoy', 'Vencimiento'],
+        tabla_rep_exp.sortedRows.value.map((e) => [
+          e.titulo,
+          e.nombre_ruta,
+          Number(e.precio_neto).toFixed(2),
+          e.cupo_maximo,
+          e.cupos_disponibles_hoy,
+          e.fecha_vencimiento,
+        ])
+      )
+    )
+    secciones.push(
+      construirSeccionCsv(
+        'Últimos Canjes Validados',
+        ['Código', 'Hito', 'Visitante', 'Fecha de Canje', 'Beneficiarios', 'Monto'],
+        tabla_rep_canjes.sortedRows.value.map((c) => [
+          c.codigo,
+          c.nombre_hito,
+          c.nombre_visitante,
+          String(c.fecha_hora_canje || '').replace('T', ' ').slice(0, 16),
+          c.numero_beneficiarios,
+          Number(c.monto).toFixed(2),
+        ])
+      )
+    )
+  } else if (rol.value === 'institucion') {
+    secciones.push(
+      construirSeccionCsv(
+        'Distribución de Guías Certificados por Zona',
+        ['Zona Asignada', 'Total Guías', 'Tarifa Promedio ($)', 'Trayectoria Promedio (años)'],
+        tabla_rep_zonas.sortedRows.value.map((g) => [
+          g.zona_asignada,
+          g.total_guias,
+          Number(g.tarifa_promedio).toFixed(2),
+          g.trayectoria_promedio,
+        ])
+      )
+    )
+    secciones.push(
+      construirSeccionCsv(
+        'Ranking de Rutas e Hitos Mejor Valorados',
+        ['Tipo', 'Objetivo', 'Reseñas Verificadas', 'Promedio Estrellas', 'Promedio Seguridad', 'Última Evaluación'],
+        tabla_rep_ranking.sortedRows.value.map((r) => [
+          r.tipo,
+          r.objetivo,
+          r.total_resenas,
+          Number(r.promedio_calificacion).toFixed(2),
+          Number(r.promedio_seguridad).toFixed(2),
+          r.ultima_evaluacion,
+        ])
+      )
+    )
+    secciones.push(
+      construirSeccionCsv(
+        'Experiencias Vigentes y Ocupación de Cupos',
+        ['Título', 'Comercio', 'Ruta', 'Precio Neto ($)', 'Cupo Máximo', 'Cupos Disponibles Hoy', 'Vencimiento'],
+        tabla_rep_vigentes.sortedRows.value.map((e) => [
+          e.titulo,
+          e.comercio,
+          e.nombre_ruta,
+          Number(e.precio_neto).toFixed(2),
+          e.cupo_maximo,
+          e.cupos_disponibles_hoy,
+          e.fecha_vencimiento,
+        ])
+      )
+    )
+  }
+
+  const contenido = '\uFEFF' + secciones.join('\r\n')
+  const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = `reporte_${rol.value}_${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(enlace)
+  enlace.click()
+  document.body.removeChild(enlace)
+  URL.revokeObjectURL(url)
+}
+
+function imprimirReporte() {
   window.print()
 }
+
+onMounted(cargarReporte)
 </script>
 
 <template>
@@ -35,302 +326,678 @@ function imprimir_reporte_boton() {
     :rol_nombre="rol_actual"
     :rol_clave="clave_rol_actual"
     pestana_activa="reportes"
-    ceja_texto="PANEL ANALÍTICO"
-    titulo_vista="Reportes estadísticos e institucionales"
-    subtitulo_vista="Monitoreo de afluencia, estado operativo e indicadores turísticos."
+    ceja_texto="REPORTES Y ESTADÍSTICAS"
+    titulo_vista="Resumen de Actividad"
     @navegar="(destino) => emit('navegar', destino)"
-    @cambiar_rol="emit('cambiar_rol')"
     @cerrar_sesion="emit('cerrar_sesion')"
   >
-    <!-- Sub-pestañas para los 7 Reportes -->
-    <div class="row" style="margin-bottom: 24px; border-bottom: 1.5px solid #eadfcb; padding-bottom: 12px; gap: 8px; flex-wrap: wrap;">
-      <button
-        v-for="rep in lista_reportes_disponibles"
-        :key="rep.id"
-        class="act"
-        :style="reporte_seleccionado_id === rep.id ? 'background: #0B54B8; color: #fff; border-color: #0B54B8;' : 'padding: 8px 16px; font-size: 12.5px;'"
-        @click="reporte_seleccionado_id = rep.id"
-      >
-        {{ rep.etiqueta }}
-      </button>
-    </div>
-
-    <!-- R1: Resumen de visitas -->
-    <div v-if="reporte_seleccionado_id === 'r1'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Desde</label><input type="date" /></div>
-          <div><label>Hasta</label><input type="date" /></div>
-          <div>
-            <label>Institución</label>
-            <select>
-              <option>Fundación Patrimonio</option>
-              <option>Alcaldía de Libertador</option>
-            </select>
-          </div>
-          <div style="padding-top: 19px;">
-            <button class="btn" style="width: 100%;">Generar reporte</button>
-          </div>
+    <!-- Barra de filtros y acciones -->
+    <form class="c no-print" style="padding: 18px; margin-bottom: 20px;" @submit.prevent="cargarReporte">
+      <div class="filtros-bar">
+        <div>
+          <label>Fecha inicio</label>
+          <input v-model="filtros.fecha_inicio" type="date" />
+        </div>
+        <div>
+          <label>Fecha fin</label>
+          <input v-model="filtros.fecha_fin" type="date" />
+        </div>
+        <div class="acciones-bar">
+          <button type="submit" class="btn r" :disabled="cargando">
+            {{ cargando ? 'Actualizando...' : 'Actualizar' }}
+          </button>
+          <button type="button" class="act" :disabled="cargando" @click="limpiarFiltros">
+            Limpiar filtros
+          </button>
+          <button type="button" class="act" :disabled="!reporte" @click="exportarCsv">
+            Exportar CSV
+          </button>
+          <button type="button" class="act" :disabled="!reporte" @click="imprimirReporte">
+            Imprimir / PDF
+          </button>
         </div>
       </div>
+    </form>
 
-      <div class="g4" style="margin-bottom: 16px;">
-        <div class="c"><small>Recorridos realizados</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">12.480</div></div>
-        <div class="c"><small>Credenciales usadas</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">7.215</div></div>
-        <div class="c"><small>Tasa de canje</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">58 %</div></div>
-        <div class="c"><small>Hito más visitado</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">Panteón</div></div>
-      </div>
+    <div v-if="err_msg" class="alerta_error">{{ err_msg }}</div>
+    <div v-else-if="cargando && !reporte" class="c" style="padding: 28px; text-align: center;">
+      Cargando indicadores...
+    </div>
 
-      <div class="g2">
-        <div class="c" style="padding: 0; overflow: hidden;">
-          <div style="padding: 16px 20px 8px;"><h3 style="margin: 0;">Detalle por hito</h3></div>
-          <table>
-            <thead><tr><th>Hito</th><th>Recorridos</th><th>Credenciales usadas</th></tr></thead>
+    <template v-else-if="reporte">
+      <!-- ==================== VISITANTE ==================== -->
+      <template v-if="rol === 'visitante'">
+        <div v-if="insignias" class="c insignia-resumen-card">
+          <div class="insignia-resumen-izq">
+            <div class="insignia-resumen-medalla" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="6" />
+                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+              </svg>
+            </div>
+            <div>
+              <div class="insignia-resumen-ceja">TÍTULO HONORÍFICO</div>
+              <div class="insignia-resumen-titulo">{{ insignias.titulo_honorifico }}</div>
+            </div>
+          </div>
+          <div class="insignia-resumen-der">
+            <span class="insignia-resumen-conteo">
+              {{ insignias.insignias_desbloqueadas }} de {{ insignias.total_insignias }} insignias obtenidas
+            </span>
+            <button
+              type="button"
+              class="act no-print"
+              style="padding: 6px 12px; font-size: 12px;"
+              @click="emit('navegar', 'perfil')"
+            >
+              Ver mis insignias →
+            </button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Credenciales emitidas</div>
+            <div class="kpi-valor">{{ kpis.credenciales_emitidas ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Credenciales canjeadas</div>
+            <div class="kpi-valor">{{ kpis.credenciales_canjeadas ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Credenciales canceladas</div>
+            <div class="kpi-valor">{{ kpis.credenciales_canceladas ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Evaluaciones realizadas</div>
+            <div class="kpi-valor">{{ kpis.total_evaluaciones ?? 0 }}</div>
+          </div>
+        </div>
+
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Historial reciente de credenciales</h3>
+            <input
+              v-model="tabla_rep_cred.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por código, hito o estado..."
+            />
+          </div>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('codigo')">Código <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('codigo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('nombre_hito')">Hito <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('nombre_hito') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('fecha_visita')">Fecha y hora <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('fecha_visita') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('numero_beneficiarios')">Beneficiarios <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('numero_beneficiarios') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('monto')">Monto <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('monto') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_cred.toggleSort('estado')">Estado <span class="sort-ind">{{ tabla_rep_cred.sortIndicator('estado') }}</span></th>
+              </tr>
+            </thead>
             <tbody>
-              <tr><td><b>Panteón Nacional</b></td><td>4.120</td><td>2.980</td></tr>
-              <tr><td><b>Casa Natal</b></td><td>3.050</td><td>1.900</td></tr>
-              <tr><td><b>Plaza Bolívar</b></td><td>2.870</td><td>1.450</td></tr>
-              <tr><td><b>Teleférico Warairarepano</b></td><td>1.540</td><td>620</td></tr>
-              <tr><td><b>Mercado de Chacao</b></td><td>900</td><td>265</td></tr>
+              <tr v-if="!tabla_rep_cred.paginatedRows.value.length">
+                <td colspan="6" class="celda-centro">Sin credenciales registradas en el período.</td>
+              </tr>
+              <tr v-for="c in tabla_rep_cred.paginatedRows.value" :key="c.codigo">
+                <td><code class="codigo-badge">{{ c.codigo }}</code></td>
+                <td>{{ c.nombre_hito }}</td>
+                <td>{{ c.fecha_visita }} · {{ String(c.hora_visita || '').slice(0, 5) }}</td>
+                <td>{{ c.numero_beneficiarios }}</td>
+                <td>$ {{ Number(c.monto).toFixed(2) }}</td>
+                <td><span class="chip-mini">{{ c.estado }}</span></td>
+              </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_cred.page.value"
+            :page-size="tabla_rep_cred.pageSize.value"
+            :total-items="tabla_rep_cred.totalItems.value"
+            :total-pages="tabla_rep_cred.totalPages.value"
+            :start-item="tabla_rep_cred.startItem.value"
+            :end-item="tabla_rep_cred.endItem.value"
+            @update:page="(p) => (tabla_rep_cred.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_cred.pageSize.value = s)"
+          />
         </div>
 
-        <div class="c">
-          <h3>Recorridos por hito</h3>
-          <div class="row" style="margin: 12px 0;">
-            <span style="width: 170px;">Panteón Nacional</span>
-            <div style="flex: 1;"><div class="bx" style="width: 100%; height: 14px;"></div></div>
-            <b style="width: 50px; text-align: right;">4.120</b>
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Resumen de mis evaluaciones</h3>
+            <input
+              v-model="tabla_rep_eval.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por ruta, hito u opinión..."
+            />
           </div>
-          <div class="row" style="margin: 12px 0;">
-            <span style="width: 170px;">Casa Natal</span>
-            <div style="flex: 1;"><div class="bx" style="width: 74%; height: 14px;"></div></div>
-            <b style="width: 50px; text-align: right;">3.050</b>
-          </div>
-          <div class="row" style="margin: 12px 0;">
-            <span style="width: 170px;">Plaza Bolívar</span>
-            <div style="flex: 1;"><div class="bx" style="width: 70%; height: 14px;"></div></div>
-            <b style="width: 50px; text-align: right;">2.870</b>
-          </div>
-          <div class="row" style="margin: 12px 0;">
-            <span style="width: 170px;">Teleférico</span>
-            <div style="flex: 1;"><div class="bx" style="width: 37%; height: 14px;"></div></div>
-            <b style="width: 50px; text-align: right;">1.540</b>
-          </div>
-          <div class="row" style="margin: 12px 0;">
-            <span style="width: 170px;">Mercado Chacao</span>
-            <div style="flex: 1;"><div class="bx" style="width: 22%; height: 14px;"></div></div>
-            <b style="width: 50px; text-align: right;">900</b>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- R2: Paradas y transporte -->
-    <div v-else-if="reporte_seleccionado_id === 'r2'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Modalidad</label><select><option>Todas</option><option>Metro</option><option>Autobús</option><option>Teleférico</option></select></div>
-          <div><label>Estado</label><select><option>Todos</option><option>Activa</option><option>Mantenimiento</option></select></div>
-          <div><label>Estado federal</label><select><option>Todos</option><option>Dist. Capital</option><option>Miranda</option></select></div>
-          <div style="padding-top: 19px;"><button class="btn" style="width: 100%;">Generar reporte</button></div>
-        </div>
-      </div>
-
-      <div class="g4" style="margin-bottom: 16px;">
-        <div class="c"><small>Activas</small><div style="font-size: 30px; font-weight: 700; color: #1e7a3a;">38</div></div>
-        <div class="c"><small>En mantenimiento</small><div style="font-size: 30px; font-weight: 700; color: #8a5a00;">6</div></div>
-        <div class="c"><small>Fuera de servicio</small><div style="font-size: 30px; font-weight: 700; color: #C70D0E;">4</div></div>
-        <div class="c"><small>Con vía cerrada</small><div style="font-size: 30px; font-weight: 700; color: #C70D0E;">3</div></div>
-      </div>
-
-      <div class="c" style="padding: 0; overflow: hidden;">
-        <table>
-          <thead><tr><th>Código</th><th>Parada</th><th>Modalidad</th><th>Estado</th><th>Frec.</th><th>Equipamiento</th><th>Vía · estado</th></tr></thead>
-          <tbody>
-            <tr><td><b>MTR-014</b></td><td>Metro Capitolio</td><td>Metro</td><td><span class="chip g">Activa</span></td><td>5 min</td><td><span class="chip">Techo</span><span class="chip">Taquilla</span><span class="chip">Vigilancia</span></td><td>Av. Urdaneta <span class="chip g">Operativa</span></td></tr>
-            <tr><td><b>BUS-221</b></td><td>Parada Altamira</td><td>Autobús</td><td><span class="chip g">Activa</span></td><td>10 min</td><td><span class="chip">Techo</span><span class="chip">Iluminación</span></td><td>Av. Luis Roche <span class="chip g">Operativa</span></td></tr>
-            <tr><td><b>TLF-002</b></td><td>Teleférico Mariperez</td><td>Cable</td><td><span class="chip y">Mantenim.</span></td><td>15 min</td><td><span class="chip">Taquilla</span><span class="chip">Estacionamiento</span></td><td>Av. Boyacá <span class="chip g">Operativa</span></td></tr>
-            <tr><td><b>EMB-007</b></td><td>Embarcadero Mochima</td><td>Lacustre</td><td><span class="chip r">Fuera serv.</span></td><td>30 min</td><td><span class="chip">Iluminación</span></td><td>Muelle Norte <span class="chip r">Cierre total</span></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- R3: Incidencias por zona -->
-    <div v-else-if="reporte_seleccionado_id === 'r3'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Estado</label><select><option>Todos</option><option>Distrito Capital</option><option>Miranda</option><option>Mérida</option></select></div>
-          <div><label>Severidad</label><select><option>Todas</option><option>Bajo</option><option>Medio</option><option>Crítico</option></select></div>
-          <div><label>Municipio</label><select><option>Todos</option><option>Libertador</option><option>Sucre</option></select></div>
-          <div style="padding-top: 19px;"><button class="btn" style="width: 100%;">Generar reporte</button></div>
-        </div>
-      </div>
-
-      <div class="g4" style="margin-bottom: 16px;">
-        <div class="c"><small>Incidencias activas</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">24</div></div>
-        <div class="c"><small>Críticas</small><div style="font-size: 30px; font-weight: 700; color: #C70D0E;">5</div></div>
-        <div class="c"><small>Medias</small><div style="font-size: 30px; font-weight: 700; color: #8a5a00;">11</div></div>
-        <div class="c"><small>Bajas</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">8</div></div>
-      </div>
-
-      <div class="c" style="padding: 0; overflow: hidden;">
-        <table>
-          <thead><tr><th>Estado</th><th>Municipio</th><th>Parroquia</th><th>Lugar afectado</th><th>Severidad</th><th>Resolución est.</th></tr></thead>
-          <tbody>
-            <tr><td>Distrito Capital</td><td>Libertador</td><td>Altagracia</td><td><b>Panteón Nacional</b></td><td><span class="chip y">Medio</span></td><td>12/11/2026</td></tr>
-            <tr><td>Distrito Capital</td><td>Libertador</td><td>Catedral</td><td><b>Casa Natal (restauración)</b></td><td><span class="chip">Bajo</span></td><td>30/11/2026</td></tr>
-            <tr><td>Miranda</td><td>Sucre</td><td>Petare</td><td><b>Escalinatas de Petare</b></td><td><span class="chip r">Crítico</span></td><td>10/11/2026</td></tr>
-            <tr><td>Miranda</td><td>Chacao</td><td>Chacao</td><td><b>Av. Francisco de Miranda</b></td><td><span class="chip y">Medio</span></td><td>08/11/2026</td></tr>
-            <tr><td>Mérida</td><td>Libertador</td><td>Milla</td><td><b>Sendero Los Nevados (derrumbe)</b></td><td><span class="chip r">Crítico</span></td><td>20/11/2026</td></tr>
-            <tr><td>Falcón</td><td>Miranda</td><td>San Antonio</td><td><b>Calle Zamora</b></td><td><span class="chip">Bajo</span></td><td>15/11/2026</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- R4: Guías por zona -->
-    <div v-else-if="reporte_seleccionado_id === 'r4'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Zona</label><select><option>Todas</option><option>Dist. Capital</option><option>Mérida</option><option>Bolívar</option></select></div>
-          <div><label>Idioma</label><select><option>Todos</option><option>Español</option><option>Inglés</option><option>Portugués</option></select></div>
-          <div><label>Especialidad</label><select><option>Todas</option><option>Historia</option><option>Ecoturismo</option></select></div>
-          <div style="padding-top: 19px;"><button class="btn" style="width: 100%;">Generar reporte</button></div>
-        </div>
-      </div>
-
-      <div class="c" style="padding: 0; overflow: hidden;">
-        <table>
-          <thead><tr><th>Zona</th><th>Guía</th><th>Idiomas</th><th>Especialidades</th><th>Años</th><th>Tarifa/h</th></tr></thead>
-          <tbody>
-            <tr><td>Dist. Capital</td><td><b>Ana Díaz</b></td><td>Español, Inglés</td><td>Historia colonial</td><td>8</td><td>Bs. 25</td></tr>
-            <tr><td>Dist. Capital</td><td><b>Luis Pérez</b></td><td>Español, Francés</td><td>Arte urbano</td><td>5</td><td>Bs. 20</td></tr>
-            <tr><td>Mérida</td><td><b>Carmen Rojas</b></td><td>Español, Inglés, Portugués</td><td>Ecoturismo, trekking</td><td>12</td><td>Bs. 30</td></tr>
-            <tr><td>Bolívar</td><td><b>Wilmer Gómez</b></td><td>Español, Pemón</td><td>Tepuyes y cultura indígena</td><td>15</td><td>Bs. 35</td></tr>
-            <tr><td>Sucre</td><td><b>María Salazar</b></td><td>Español, Inglés</td><td>Ruta del Cacao</td><td>6</td><td>Bs. 22</td></tr>
-            <tr><td>Falcón</td><td><b>José Ramírez</b></td><td>Español, Holandés</td><td>Patrimonio colonial</td><td>9</td><td>Bs. 24</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- R5: Evaluaciones -->
-    <div v-else-if="reporte_seleccionado_id === 'r5'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Tipo</label><select><option>Ruta</option><option>Hito</option></select></div>
-          <div><label>Elemento</label><select><option>Ruta Colonial</option><option>Ruta del Cacao</option><option>Panteón Nacional</option></select></div>
-          <div><label>Desde</label><input type="date" /></div>
-          <div style="padding-top: 19px;"><button class="btn r" style="width: 100%;">Generar reporte</button></div>
-        </div>
-      </div>
-
-      <div class="g4" style="margin-bottom: 16px;">
-        <div class="c"><small>Promedio general</small><div style="font-size: 30px; font-weight: 700; color: #C70D0E;">4,5 ★</div></div>
-        <div class="c"><small>Seguridad percibida</small><div style="font-size: 30px; font-weight: 700; color: #C70D0E;">4,2 ★</div></div>
-        <div class="c"><small>Reseñas</small><div style="font-size: 30px; font-weight: 700; color: #C70D0E;">86</div></div>
-        <div class="c"><small>Verificadas</small><div style="font-size: 30px; font-weight: 700; color: #1e7a3a;">100 %</div></div>
-      </div>
-
-      <div class="g2">
-        <div class="c">
-          <h3>Distribución de estrellas</h3>
-          <div class="row" style="margin: 10px 0;"><span style="width: 100px;">5 estrellas</span><div style="flex:1"><div class="bx" style="width: 70%; height: 14px;"></div></div><b>60</b></div>
-          <div class="row" style="margin: 10px 0;"><span style="width: 100px;">4 estrellas</span><div style="flex:1"><div class="bx" style="width: 20%; height: 14px;"></div></div><b>17</b></div>
-          <div class="row" style="margin: 10px 0;"><span style="width: 100px;">3 estrellas</span><div style="flex:1"><div class="bx" style="width: 6%; height: 14px;"></div></div><b>5</b></div>
-          <div class="row" style="margin: 10px 0;"><span style="width: 100px;">2 estrellas</span><div style="flex:1"><div class="bx" style="width: 3%; height: 14px;"></div></div><b>3</b></div>
-          <div class="row" style="margin: 10px 0;"><span style="width: 100px;">1 estrella</span><div style="flex:1"><div class="bx" style="width: 1%; height: 14px;"></div></div><b>1</b></div>
-        </div>
-
-        <div class="c" style="padding: 0; overflow: hidden;">
-          <div style="padding: 16px 20px 8px;"><h3 style="margin: 0;">Por ruta</h3></div>
-          <table>
-            <thead><tr><th>Ruta</th><th>Promedio</th><th>Seguridad</th><th>Reseñas</th></tr></thead>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('fecha_emision')">Fecha <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('fecha_emision') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('tipo')">Tipo <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('tipo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('objetivo')">Objetivo <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('objetivo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('calificacion')">Calificación <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('calificacion') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_eval.toggleSort('seguridad_percibida')">Seguridad <span class="sort-ind">{{ tabla_rep_eval.sortIndicator('seguridad_percibida') }}</span></th>
+                <th>Opinión</th>
+              </tr>
+            </thead>
             <tbody>
-              <tr><td><b>Ruta Colonial</b></td><td>4,5</td><td>4,2</td><td>86</td></tr>
-              <tr><td><b>Ruta del Cacao</b></td><td>4,7</td><td>4,6</td><td>54</td></tr>
-              <tr><td><b>Camino Ávila</b></td><td>4,1</td><td>3,8</td><td>41</td></tr>
-              <tr><td><b>Ruta Canaima</b></td><td>4,8</td><td>4,4</td><td>37</td></tr>
+              <tr v-if="!tabla_rep_eval.paginatedRows.value.length">
+                <td colspan="6" class="celda-centro">Sin evaluaciones registradas en el período.</td>
+              </tr>
+              <tr v-for="e in tabla_rep_eval.paginatedRows.value" :key="e.codigo_resena">
+                <td style="white-space: nowrap;">{{ e.fecha_emision }}</td>
+                <td><span class="chip-mini azul">{{ e.tipo }}</span></td>
+                <td><strong>{{ e.objetivo }}</strong></td>
+                <td><strong>{{ e.calificacion }} / 5 ★</strong></td>
+                <td>{{ e.seguridad_percibida }} / 5</td>
+                <td>{{ e.opinion }}</td>
+              </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_eval.page.value"
+            :page-size="tabla_rep_eval.pageSize.value"
+            :total-items="tabla_rep_eval.totalItems.value"
+            :total-pages="tabla_rep_eval.totalPages.value"
+            :start-item="tabla_rep_eval.startItem.value"
+            :end-item="tabla_rep_eval.endItem.value"
+            @update:page="(p) => (tabla_rep_eval.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_eval.pageSize.value = s)"
+          />
         </div>
-      </div>
-    </div>
+      </template>
 
-    <!-- R6: Comercios aliados -->
-    <div v-else-if="reporte_seleccionado_id === 'r6'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Zona</label><select><option>Todas</option><option>Caracas</option><option>Miranda</option><option>Bolívar</option></select></div>
-          <div><label>Categoría</label><select><option>Todas</option><option>Gastronómico</option><option>Artesanía</option><option>Alquiler de equipos</option><option>Sanitario</option></select></div>
-          <div><label>Ruta</label><select><option>Todas</option><option>Ruta Colonial</option><option>Camino Ávila</option></select></div>
-          <div style="padding-top: 19px;"><button class="btn" style="width: 100%;">Generar reporte</button></div>
+      <!-- ==================== GUÍA Y COMERCIO ==================== -->
+      <template v-else-if="rol === 'guia' || rol === 'comercio'">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Experiencias asignadas</div>
+            <div class="kpi-valor">{{ kpis.total_experiencias ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Vigentes hoy</div>
+            <div class="kpi-valor">{{ kpis.experiencias_vigentes_hoy ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Cupos disponibles hoy</div>
+            <div class="kpi-valor">{{ kpis.cupos_disponibles_hoy ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Credenciales canjeadas</div>
+            <div class="kpi-valor">{{ kpis.credenciales_canjeadas ?? 0 }}</div>
+          </div>
         </div>
-      </div>
 
-      <div class="c" style="padding: 0; overflow: hidden;">
-        <table>
-          <thead><tr><th>Zona del hito</th><th>Ruta</th><th>Razón social</th><th>Categoría</th><th>Horario</th><th>Aforo</th></tr></thead>
-          <tbody>
-            <tr><td>Caracas · Altagracia</td><td>Ruta Colonial</td><td><b>Café El Samán, C.A.</b></td><td><span class="chip">Gastronómico</span></td><td>8:00–18:00</td><td>40</td></tr>
-            <tr><td>Caracas · Catedral</td><td>Ruta Colonial</td><td><b>Artesanías La Candelaria, C.A.</b></td><td><span class="chip">Artesanía</span></td><td>9:00–17:00</td><td>25</td></tr>
-            <tr><td>Miranda · Chacao</td><td>Camino Ávila</td><td><b>Ávila Bikes, C.A.</b></td><td><span class="chip">Alquiler</span></td><td>7:00–17:00</td><td>30</td></tr>
-            <tr><td>Sucre · Cumaná</td><td>Ruta del Cacao</td><td><b>Chocolates del Golfo, C.A.</b></td><td><span class="chip">Gastronómico</span></td><td>10:00–20:00</td><td>60</td></tr>
-            <tr><td>Bolívar · Canaima</td><td>Ruta Canaima</td><td><b>Posada Kavak, C.A.</b></td><td><span class="chip">Gastronómico</span></td><td>6:00–21:00</td><td>45</td></tr>
-            <tr><td>Mérida · Milla</td><td>Ruta Andina</td><td><b>Farmacia Sierra Nevada, C.A.</b></td><td><span class="chip">Sanitario</span></td><td>24 h</td><td>20</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- R7: Actividad de rutas -->
-    <div v-else-if="reporte_seleccionado_id === 'r7'">
-      <div class="c" style="margin-bottom: 16px;">
-        <div class="g4">
-          <div><label>Desde</label><input type="date" /></div>
-          <div><label>Hasta</label><input type="date" /></div>
-          <div><label>Ruta</label><select><option>Todas</option><option>Colonial</option><option>Cacao</option></select></div>
-          <div style="padding-top: 19px;"><button class="btn" style="width: 100%;">Generar reporte</button></div>
-        </div>
-      </div>
-
-      <div class="g4" style="margin-bottom: 16px;">
-        <div class="c"><small>Recorridos iniciados</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">8.200</div></div>
-        <div class="c"><small>Finalizados</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">6.594</div></div>
-        <div class="c"><small>Tasa de éxito</small><div style="font-size: 30px; font-weight: 700; color: #1e7a3a;">80 %</div></div>
-        <div class="c"><small>Ruta más popular</small><div style="font-size: 30px; font-weight: 700; color: #0B54B8;">Colonial</div></div>
-      </div>
-
-      <div class="g2">
-        <div class="c" style="padding: 0; overflow: hidden;">
-          <div style="padding: 16px 20px 8px;"><h3 style="margin: 0;">Por ruta</h3></div>
-          <table>
-            <thead><tr><th>Ruta</th><th>Iniciados</th><th>Finalizados</th><th>% completan</th></tr></thead>
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Desempeño de experiencias promocionales</h3>
+            <input
+              v-model="tabla_rep_exp.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por título o ruta..."
+            />
+          </div>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('titulo')">Experiencia <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('titulo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('nombre_ruta')">Ruta <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('nombre_ruta') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('precio_neto')">Precio neto <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('precio_neto') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('cupos_disponibles_hoy')">Cupos hoy / Máx. <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('cupos_disponibles_hoy') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_exp.toggleSort('fecha_vencimiento')">Vigencia <span class="sort-ind">{{ tabla_rep_exp.sortIndicator('fecha_vencimiento') }}</span></th>
+              </tr>
+            </thead>
             <tbody>
-              <tr><td><b>Ruta Colonial</b></td><td>3.420</td><td>3.011</td><td>88 %</td></tr>
-              <tr><td><b>Camino Ávila</b></td><td>2.180</td><td>1.526</td><td>70 %</td></tr>
-              <tr><td><b>Ruta del Cacao</b></td><td>1.640</td><td>1.443</td><td>88 %</td></tr>
-              <tr><td><b>Ruta Canaima</b></td><td>960</td><td>614</td><td>64 %</td></tr>
+              <tr v-if="!tabla_rep_exp.paginatedRows.value.length">
+                <td colspan="5" class="celda-centro">No tienes experiencias registradas en el período.</td>
+              </tr>
+              <tr v-for="e in tabla_rep_exp.paginatedRows.value" :key="e.id_expprom">
+                <td><strong>{{ e.titulo }}</strong></td>
+                <td>{{ e.nombre_ruta }}</td>
+                <td><strong style="color: #0B54B8;">$ {{ Number(e.precio_neto).toFixed(2) }}</strong></td>
+                <td><strong>{{ e.cupos_disponibles_hoy }}</strong> / {{ e.cupo_maximo }}</td>
+                <td>{{ e.fecha_activacion }} al {{ e.fecha_vencimiento }}</td>
+              </tr>
             </tbody>
           </table>
+          <TablePagination
+            :page="tabla_rep_exp.page.value"
+            :page-size="tabla_rep_exp.pageSize.value"
+            :total-items="tabla_rep_exp.totalItems.value"
+            :total-pages="tabla_rep_exp.totalPages.value"
+            :start-item="tabla_rep_exp.startItem.value"
+            :end-item="tabla_rep_exp.endItem.value"
+            @update:page="(p) => (tabla_rep_exp.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_exp.pageSize.value = s)"
+          />
         </div>
 
-        <div class="c">
-          <h3>Hitos más visitados</h3>
-          <div class="row" style="margin: 12px 0;"><span style="width: 170px;">Panteón Nacional</span><div style="flex:1"><div class="bx" style="width: 100%; height: 14px;"></div></div><b>4.120</b></div>
-          <div class="row" style="margin: 12px 0;"><span style="width: 170px;">Casa Natal</span><div style="flex:1"><div class="bx" style="width: 74%; height: 14px;"></div></div><b>3.050</b></div>
-          <div class="row" style="margin: 12px 0;"><span style="width: 170px;">Plaza Bolívar</span><div style="flex:1"><div class="bx" style="width: 70%; height: 14px;"></div></div><b>2.870</b></div>
-          <div class="row" style="margin: 12px 0;"><span style="width: 170px;">Mural de Cruz-Diez</span><div style="flex:1"><div class="bx" style="width: 45%; height: 14px;"></div></div><b>1.850</b></div>
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Últimos canjes validados</h3>
+            <input
+              v-model="tabla_rep_canjes.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por código, hito o visitante..."
+            />
+          </div>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('codigo')">Código <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('codigo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('nombre_hito')">Hito <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('nombre_hito') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('nombre_visitante')">Visitante <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('nombre_visitante') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('fecha_hora_canje')">Fecha de canje <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('fecha_hora_canje') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('numero_beneficiarios')">Beneficiarios <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('numero_beneficiarios') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_canjes.toggleSort('monto')">Monto <span class="sort-ind">{{ tabla_rep_canjes.sortIndicator('monto') }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!tabla_rep_canjes.paginatedRows.value.length">
+                <td colspan="6" class="celda-centro">No hay canjes validados en el período.</td>
+              </tr>
+              <tr v-for="c in tabla_rep_canjes.paginatedRows.value" :key="c.codigo">
+                <td><code class="codigo-badge">{{ c.codigo }}</code></td>
+                <td>{{ c.nombre_hito }}</td>
+                <td>{{ c.nombre_visitante }}</td>
+                <td>{{ String(c.fecha_hora_canje || '').replace('T', ' ').slice(0, 16) }}</td>
+                <td>{{ c.numero_beneficiarios }}</td>
+                <td>$ {{ Number(c.monto).toFixed(2) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <TablePagination
+            :page="tabla_rep_canjes.page.value"
+            :page-size="tabla_rep_canjes.pageSize.value"
+            :total-items="tabla_rep_canjes.totalItems.value"
+            :total-pages="tabla_rep_canjes.totalPages.value"
+            :start-item="tabla_rep_canjes.startItem.value"
+            :end-item="tabla_rep_canjes.endItem.value"
+            @update:page="(p) => (tabla_rep_canjes.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_canjes.pageSize.value = s)"
+          />
         </div>
-      </div>
-    </div>
+      </template>
 
-    <div class="row end" style="margin-top: 24px;">
-      <button class="btn o" @click="imprimir_reporte_boton">Imprimir</button>
-      <button class="btn" @click="exportar_reporte_pdf_boton">Exportar PDF</button>
-    </div>
+      <!-- ==================== INSTITUCIÓN ==================== -->
+      <template v-else-if="rol === 'institucion'">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Usuarios registrados</div>
+            <div class="kpi-valor">{{ kpis.total_usuarios ?? 0 }}</div>
+            <div class="kpi-sub">
+              {{ kpis.total_visitantes }} visitantes · {{ kpis.total_guias }} guías ·
+              {{ kpis.total_comercios }} comercios · {{ kpis.total_instituciones }} instituciones
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Experiencias activas hoy</div>
+            <div class="kpi-valor">{{ kpis.experiencias_activas ?? 0 }}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Credenciales ({{ kpis.credenciales?.total ?? 0 }})</div>
+            <div class="kpi-valor" style="font-size: 18px;">
+              {{ kpis.credenciales?.canjeado ?? 0 }} canjeadas
+            </div>
+            <div class="kpi-sub">
+              {{ kpis.credenciales?.emitido ?? 0 }} emitidas · {{ kpis.credenciales?.cancelado ?? 0 }} canceladas ·
+              {{ kpis.credenciales?.vencido ?? 0 }} vencidas
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Satisfacción y seguridad</div>
+            <div class="kpi-valor">
+              {{ kpis.promedio_calificacion !== null && kpis.promedio_calificacion !== undefined ? `${Number(kpis.promedio_calificacion).toFixed(2)} ★` : '—' }}
+            </div>
+            <div class="kpi-sub">
+              Seguridad: {{ kpis.promedio_seguridad !== null && kpis.promedio_seguridad !== undefined ? `${Number(kpis.promedio_seguridad).toFixed(2)} / 5` : '—' }}
+              ({{ kpis.total_evaluaciones ?? 0 }} reseñas)
+            </div>
+          </div>
+        </div>
+
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Distribución de guías certificados por zona</h3>
+            <input
+              v-model="tabla_rep_zonas.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar zona..."
+            />
+          </div>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('zona_asignada')">Zona asignada <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('zona_asignada') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('total_guias')">Guías registrados <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('total_guias') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('tarifa_promedio')">Tarifa horaria promedio <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('tarifa_promedio') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_zonas.toggleSort('trayectoria_promedio')">Trayectoria promedio <span class="sort-ind">{{ tabla_rep_zonas.sortIndicator('trayectoria_promedio') }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!tabla_rep_zonas.paginatedRows.value.length">
+                <td colspan="4" class="celda-centro">Sin zonas registradas.</td>
+              </tr>
+              <tr v-for="g in tabla_rep_zonas.paginatedRows.value" :key="g.zona_asignada">
+                <td><strong>{{ g.zona_asignada }}</strong></td>
+                <td>{{ g.total_guias }}</td>
+                <td>$ {{ Number(g.tarifa_promedio).toFixed(2) }}</td>
+                <td>{{ g.trayectoria_promedio }} años</td>
+              </tr>
+            </tbody>
+          </table>
+          <TablePagination
+            :page="tabla_rep_zonas.page.value"
+            :page-size="tabla_rep_zonas.pageSize.value"
+            :total-items="tabla_rep_zonas.totalItems.value"
+            :total-pages="tabla_rep_zonas.totalPages.value"
+            :start-item="tabla_rep_zonas.startItem.value"
+            :end-item="tabla_rep_zonas.endItem.value"
+            @update:page="(p) => (tabla_rep_zonas.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_zonas.pageSize.value = s)"
+          />
+        </div>
+
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Ranking de rutas e hitos mejor valorados</h3>
+            <input
+              v-model="tabla_rep_ranking.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar ruta, hito o tipo..."
+            />
+          </div>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('tipo')">Tipo <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('tipo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('objetivo')">Objetivo <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('objetivo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('total_resenas')">Reseñas verificadas <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('total_resenas') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('promedio_calificacion')">Calificación promedio <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('promedio_calificacion') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('promedio_seguridad')">Seguridad promedio <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('promedio_seguridad') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_ranking.toggleSort('ultima_evaluacion')">Última evaluación <span class="sort-ind">{{ tabla_rep_ranking.sortIndicator('ultima_evaluacion') }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!tabla_rep_ranking.paginatedRows.value.length">
+                <td colspan="6" class="celda-centro">Sin evaluaciones verificadas en el período.</td>
+              </tr>
+              <tr v-for="r in tabla_rep_ranking.paginatedRows.value" :key="`${r.tipo}-${r.objetivo}`">
+                <td><span class="chip-mini azul">{{ r.tipo }}</span></td>
+                <td><strong>{{ r.objetivo }}</strong></td>
+                <td>{{ r.total_resenas }}</td>
+                <td><strong>{{ Number(r.promedio_calificacion).toFixed(2) }} ★</strong></td>
+                <td>{{ Number(r.promedio_seguridad).toFixed(2) }} / 5</td>
+                <td>{{ r.ultima_evaluacion }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <TablePagination
+            :page="tabla_rep_ranking.page.value"
+            :page-size="tabla_rep_ranking.pageSize.value"
+            :total-items="tabla_rep_ranking.totalItems.value"
+            :total-pages="tabla_rep_ranking.totalPages.value"
+            :start-item="tabla_rep_ranking.startItem.value"
+            :end-item="tabla_rep_ranking.endItem.value"
+            @update:page="(p) => (tabla_rep_ranking.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_ranking.pageSize.value = s)"
+          />
+        </div>
+
+        <div class="c tabla-bloque">
+          <div class="tabla-header-bar">
+            <h3 class="titulo-tabla-inline">Experiencias promocionales vigentes y ocupación de cupos</h3>
+            <input
+              v-model="tabla_rep_vigentes.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar experiencia, comercio o ruta..."
+            />
+          </div>
+          <table class="tabla-datos">
+            <thead>
+              <tr>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('titulo')">Experiencia <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('titulo') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('comercio')">Comercio aliado <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('comercio') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('nombre_ruta')">Ruta <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('nombre_ruta') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('precio_neto')">Precio neto <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('precio_neto') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('cupos_disponibles_hoy')">Cupos disponibles hoy <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('cupos_disponibles_hoy') }}</span></th>
+                <th class="ordenable" @click="tabla_rep_vigentes.toggleSort('fecha_vencimiento')">Vencimiento <span class="sort-ind">{{ tabla_rep_vigentes.sortIndicator('fecha_vencimiento') }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!tabla_rep_vigentes.paginatedRows.value.length">
+                <td colspan="6" class="celda-centro">No hay experiencias vigentes hoy.</td>
+              </tr>
+              <tr v-for="e in tabla_rep_vigentes.paginatedRows.value" :key="e.id_expprom">
+                <td><strong>{{ e.titulo }}</strong></td>
+                <td>{{ e.comercio }}</td>
+                <td>{{ e.nombre_ruta }}</td>
+                <td><strong>$ {{ Number(e.precio_neto).toFixed(2) }}</strong></td>
+                <td><strong>{{ e.cupos_disponibles_hoy }}</strong> / {{ e.cupo_maximo }}</td>
+                <td>{{ e.fecha_vencimiento }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <TablePagination
+            :page="tabla_rep_vigentes.page.value"
+            :page-size="tabla_rep_vigentes.pageSize.value"
+            :total-items="tabla_rep_vigentes.totalItems.value"
+            :total-pages="tabla_rep_vigentes.totalPages.value"
+            :start-item="tabla_rep_vigentes.startItem.value"
+            :end-item="tabla_rep_vigentes.endItem.value"
+            @update:page="(p) => (tabla_rep_vigentes.page.value = p)"
+            @update:page-size="(s) => (tabla_rep_vigentes.pageSize.value = s)"
+          />
+        </div>
+      </template>
+    </template>
   </FrameShell>
 </template>
+
+<style scoped>
+.filtros-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: 14px;
+  align-items: end;
+}
+@media (max-width: 860px) {
+  .filtros-bar {
+    grid-template-columns: 1fr;
+  }
+}
+.acciones-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+@media (max-width: 860px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.kpi-card {
+  background: #faf6f0;
+  border: 1px solid #e7dac8;
+  border-radius: 10px;
+  padding: 16px;
+}
+.kpi-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a6a52;
+}
+.kpi-valor {
+  font-size: 26px;
+  font-weight: 800;
+  color: #4A240A;
+  margin-top: 4px;
+}
+.kpi-sub {
+  font-size: 11px;
+  color: #6b4e3d;
+  margin-top: 6px;
+}
+.tabla-bloque {
+  padding: 0;
+  overflow-x: auto;
+  margin-bottom: 20px;
+}
+.tabla-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #efe7dc;
+}
+.titulo-tabla-inline {
+  margin: 0;
+  font-size: 16px;
+}
+.tabla-search {
+  width: 260px !important;
+  max-width: 100%;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+}
+.tabla-datos th.ordenable {
+  cursor: pointer;
+  user-select: none;
+}
+.tabla-datos th.ordenable:hover {
+  background: #f2e8da;
+}
+.sort-ind {
+  font-size: 11px;
+  color: #8a6a52;
+  margin-left: 3px;
+}
+.tabla-datos {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tabla-datos th,
+.tabla-datos td {
+  padding: 11px 14px;
+  border-bottom: 1px solid #efe7dc;
+  text-align: left;
+  vertical-align: top;
+}
+.tabla-datos th {
+  background: #faf6f0;
+  color: #4A240A;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.celda-centro {
+  text-align: center !important;
+  padding: 24px !important;
+  color: #8a6a52;
+}
+.codigo-badge {
+  background: #eef4ff;
+  color: #0B54B8;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.chip-mini {
+  background: #f5efe6;
+  color: #4A240A;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.chip-mini.azul {
+  background: #eef4ff;
+  color: #0B54B8;
+}
+.alerta_error {
+  background: #fdecec;
+  border: 1px solid #f5b5b5;
+  color: #9e1c1c;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.insignia-resumen-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, #f3f8ff 0%, #fffaf0 100%);
+  border: 1.5px solid #d5e4ff;
+  border-left: 5px solid #0B54B8;
+}
+.insignia-resumen-izq {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.insignia-resumen-medalla {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #0B54B8;
+  color: #F7AA2B;
+  border: 2px solid #F7AA2B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.insignia-resumen-ceja {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #6b7f9e;
+}
+.insignia-resumen-titulo {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0B54B8;
+}
+.insignia-resumen-der {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.insignia-resumen-conteo {
+  background: #fff3d6;
+  color: #8a5300;
+  border: 1px solid #F7AA2B;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 800;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+</style>
