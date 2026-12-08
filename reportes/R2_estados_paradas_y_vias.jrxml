@@ -1,6 +1,6 @@
 <!-- Created with Jaspersoft Studio version 7.0.6.final using JasperReports Library version 7.0.6-5d2a603fdc6b3db8f842a83383e594f41891534d  -->
 <!-- Autor: Ariana Figuera · Reporte 2: Estados de Paradas y Vías de Transporte -->
-<jasperReport name="R2_Estados_Paradas_Y_Vias" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="a1b2c3d4-1111-4222-8333-000000000002">
+<jasperReport name="R2_Estados_Paradas_Y_Vias" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="NoDataSection" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="a1b2c3d4-1111-4222-8333-000000000002">
 	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Supabase_SBD_G9"/>
 	<parameter name="P_ESTADO_PARADA" class="java.lang.String">
 		<description><![CDATA[activa, en mantenimiento o fuera de servicio (vacío = todas)]]></description>
@@ -94,4 +94,9 @@ ORDER BY v.estado DESC, p.estado, p.nombre;]]></query>
 		</element>
 		</band>
 	</detail>
+	<noData height="50">
+		<element kind="staticText" uuid="a1b2c3d4-1111-4222-8333-000000000999" x="0" y="10" width="802" height="30" fontName="DejaVu Sans" fontSize="12.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[No hay datos disponibles para esta consulta]]></text>
+		</element>
+	</noData>
 </jasperReport>
