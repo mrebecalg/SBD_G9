@@ -124,7 +124,7 @@ CATALOGOS_SQL = {
     "estados_parada": "SELECT DISTINCT estado FROM parada WHERE estado IS NOT NULL ORDER BY 1",
     "modalidades": "SELECT DISTINCT modalidad FROM parada WHERE modalidad IS NOT NULL ORDER BY 1",
     "estados_via": "SELECT DISTINCT estado FROM via WHERE estado IS NOT NULL ORDER BY 1",
-    "destinos_eval": "SELECT DISTINCT nombre FROM (SELECT nombre FROM ruta UNION SELECT nombre FROM hito_turistico) d WHERE nombre IS NOT NULL ORDER BY 1",
+    "destinos_eval": "SELECT nombre FROM ruta WHERE nombre IS NOT NULL UNION SELECT nombre FROM hito_turistico ORDER BY 1",
     "idiomas": "SELECT DISTINCT idioma FROM guia_idioma WHERE idioma IS NOT NULL ORDER BY 1",
     "especialidades": "SELECT DISTINCT especialidad FROM guia_especialidad WHERE especialidad IS NOT NULL ORDER BY 1",
 }

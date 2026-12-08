@@ -1,9 +1,7 @@
 -- Autor: Andrés De La Rosa (CI 31307857)
--- Módulo 1: Territorio y Patrimonio (Hitos Turísticos)
 -- Script 04: vistas de los reportes (JasperSoft Studio o la pestaña
 -- "Reportes" de la app). Cada reporte = 1 vista. Solo vistas: no hay
--- triggers ni funciones. Ejecutar después de 01 y 02. Si se vuelve a
--- correr 01, el DROP ... CASCADE borra estas vistas: correr este de nuevo.
+
 --
 -- Reportes:
 --   R1. v_rep_inventario_territorial  Inventario patrimonial por municipio
@@ -19,6 +17,31 @@ DROP VIEW IF EXISTS v_rep_cobertura_ar           CASCADE;
 DROP VIEW IF EXISTS v_rep_hitos_fuera_servicio   CASCADE;
 
 
+-- Vistas de apoyo de los reportes (en lugar de subconsultas)
+CREATE OR REPLACE VIEW v_municipio_parroquias AS
+SELECT p.nombre_estado,
+       p.nombre_municipio,
+       count(*) AS parroquias
+  FROM parroquia p
+ GROUP BY p.nombre_estado, p.nombre_municipio;
+
+CREATE OR REPLACE VIEW v_total_hitos AS
+SELECT count(*) AS total
+  FROM hito_turistico;
+
+-- Pares (categoría, estado) sin repetir, para contar estados con presencia
+CREATE OR REPLACE VIEW v_categoria_estado AS
+SELECT DISTINCT hc.nombre_categoria, h.nombre_estado
+  FROM hito_categoria hc
+  JOIN hito_turistico h ON h.id_hito = hc.id_hito;
+
+CREATE OR REPLACE VIEW v_categoria_presencia AS
+SELECT ce.nombre_categoria,
+       count(*) AS estados_con_presencia
+  FROM v_categoria_estado ce
+ GROUP BY ce.nombre_categoria;
+
+
 -- ---------------------------------------------------------------------
 -- R1. Inventario patrimonial por estado y municipio
 -- Rol interesado: ente público de turismo. Pregunta: ¿cuántos hitos hay
@@ -29,28 +52,28 @@ DROP VIEW IF EXISTS v_rep_hitos_fuera_servicio   CASCADE;
 CREATE VIEW v_rep_inventario_territorial AS
 SELECT m.nombre_estado,
        m.nombre_municipio,
-       (SELECT count(*) FROM parroquia p
-         WHERE p.nombre_estado = m.nombre_estado
-           AND p.nombre_municipio = m.nombre_municipio)                         AS parroquias,
-       count(h.id_hito)                                                        AS total_hitos,
-       count(*) FILTER (WHERE h.estado = 'disponible')                         AS disponibles,
-       count(*) FILTER (WHERE h.estado = 'en restauración')                    AS en_restauracion,
-       count(*) FILTER (WHERE h.estado = 'clausurado temporalmente')           AS clausurados_temporalmente,
-       count(*) FILTER (WHERE h.estado = 'cerrado permanentemente')            AS cerrados_permanentemente,
-       count(*) FILTER (WHERE h.libre_acceso)                                  AS de_libre_acceso,
-       COALESCE(sum((SELECT count(*) FROM evento e
-                      WHERE e.id_hito = h.id_hito AND e.fecha_fin >= CURRENT_DATE)), 0)::int
-                                                                               AS eventos_vigentes,
-       COALESCE(sum((SELECT count(*) FROM punto_anclaje a
-                      WHERE a.id_hito = h.id_hito)), 0)::int                   AS puntos_anclaje,
+       COALESCE(p.parroquias, 0)                                       AS parroquias,
+       count(h.id_hito)                                                AS total_hitos,
+       count(CASE WHEN h.estado = 'disponible' THEN 1 END)               AS disponibles,
+       count(CASE WHEN h.estado = 'en restauración' THEN 1 END)          AS en_restauracion,
+       count(CASE WHEN h.estado = 'clausurado temporalmente' THEN 1 END) AS clausurados_temporalmente,
+       count(CASE WHEN h.estado = 'cerrado permanentemente' THEN 1 END)  AS cerrados_permanentemente,
+       count(CASE WHEN h.libre_acceso THEN 1 END)                        AS de_libre_acceso,
+       CAST(COALESCE(sum(ev.eventos_vigentes), 0) AS INTEGER)          AS eventos_vigentes,
+       CAST(COALESCE(sum(an.puntos_anclaje), 0) AS INTEGER)            AS puntos_anclaje,
        CASE WHEN count(h.id_hito) = 0 THEN 'sin cobertura'
-            WHEN count(*) FILTER (WHERE h.estado = 'disponible') = 0 THEN 'sin hitos disponibles'
-            ELSE 'con oferta' END                                              AS situacion
+            WHEN count(CASE WHEN h.estado = 'disponible' THEN 1 END) = 0 THEN 'sin hitos disponibles'
+            ELSE 'con oferta' END                                      AS situacion
   FROM municipio m
+  LEFT JOIN v_municipio_parroquias p
+         ON p.nombre_estado = m.nombre_estado
+        AND p.nombre_municipio = m.nombre_municipio
   LEFT JOIN hito_turistico h
          ON h.nombre_estado = m.nombre_estado
         AND h.nombre_municipio = m.nombre_municipio
- GROUP BY m.nombre_estado, m.nombre_municipio;
+  LEFT JOIN v_hito_eventos_vigentes ev ON ev.id_hito = h.id_hito
+  LEFT JOIN v_hito_anclajes an         ON an.id_hito = h.id_hito
+ GROUP BY m.nombre_estado, m.nombre_municipio, p.parroquias;
 
 
 -- ---------------------------------------------------------------------
@@ -63,19 +86,20 @@ SELECT m.nombre_estado,
 CREATE VIEW v_rep_hitos_por_categoria AS
 SELECT c.nombre_categoria,
        c.descripcion,
-       count(h.id_hito)                                               AS total_hitos,
-       count(*) FILTER (WHERE h.estado = 'disponible')                AS disponibles,
-       count(*) FILTER (WHERE h.estado <> 'disponible')               AS no_disponibles,
-       count(DISTINCT h.nombre_estado)                                AS estados_con_presencia,
-       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM punto_anclaje a
-                                       WHERE a.id_hito = h.id_hito))  AS con_realidad_aumentada,
-       round(100.0 * count(h.id_hito)
-             / NULLIF((SELECT count(*) FROM hito_turistico), 0), 1)   AS porcentaje_del_total,
-       round(avg(h.elevacion), 0)                                     AS elevacion_promedio_m
+       count(h.id_hito)                                       AS total_hitos,
+       count(CASE WHEN h.estado = 'disponible' THEN 1 END)    AS disponibles,
+       count(CASE WHEN h.estado <> 'disponible' THEN 1 END)   AS no_disponibles,
+       COALESCE(pr.estados_con_presencia, 0)                  AS estados_con_presencia,
+       count(an.id_hito)                                      AS con_realidad_aumentada,
+       round(100.0 * count(h.id_hito) / NULLIF(t.total, 0), 1) AS porcentaje_del_total,
+       round(avg(h.elevacion), 0)                             AS elevacion_promedio_m
   FROM categoria_hito c
-  LEFT JOIN hito_categoria hc ON hc.nombre_categoria = c.nombre_categoria
-  LEFT JOIN hito_turistico h  ON h.id_hito = hc.id_hito
- GROUP BY c.nombre_categoria, c.descripcion;
+  CROSS JOIN v_total_hitos t
+  LEFT JOIN v_categoria_presencia pr ON pr.nombre_categoria = c.nombre_categoria
+  LEFT JOIN hito_categoria hc        ON hc.nombre_categoria = c.nombre_categoria
+  LEFT JOIN hito_turistico h         ON h.id_hito = hc.id_hito
+  LEFT JOIN v_hito_anclajes an       ON an.id_hito = h.id_hito
+ GROUP BY c.nombre_categoria, c.descripcion, pr.estados_con_presencia, t.total;
 
 
 -- ---------------------------------------------------------------------
@@ -102,10 +126,10 @@ SELECT e.id_evento,
        h.nombre_estado,
        h.nombre_municipio,
        h.nombre_parroquia,
-       COALESCE((SELECT string_agg(hc.nombre_categoria, ', ' ORDER BY hc.nombre_categoria)
-                   FROM hito_categoria hc WHERE hc.id_hito = h.id_hito), '') AS categorias
+       COALESCE(c.categorias, '')                             AS categorias
   FROM evento e
-  JOIN hito_turistico h ON h.id_hito = e.id_hito;
+  JOIN hito_turistico h        ON h.id_hito = e.id_hito
+  LEFT JOIN v_hito_categorias c ON c.id_hito = h.id_hito;
 
 
 -- ---------------------------------------------------------------------
@@ -131,7 +155,7 @@ SELECT h.id_hito,
             ELSE 'sin RA (no disponible)' END           AS cobertura
   FROM hito_turistico h
   LEFT JOIN punto_anclaje a ON a.id_hito = h.id_hito
- GROUP BY h.id_hito;
+ GROUP BY h.id_hito, h.nombre, h.estado, h.nombre_estado, h.nombre_municipio, h.elevacion;
 
 
 -- ---------------------------------------------------------------------
@@ -152,25 +176,13 @@ SELECT h.id_hito,
        h.nombre_estado,
        h.nombre_municipio,
        h.nombre_parroquia,
-       COALESCE((SELECT string_agg(hc.nombre_categoria, ', ' ORDER BY hc.nombre_categoria)
-                   FROM hito_categoria hc WHERE hc.id_hito = h.id_hito), '') AS categorias,
-       (SELECT count(*) FROM evento e
-         WHERE e.id_hito = h.id_hito AND e.fecha_fin >= CURRENT_DATE)       AS eventos_vigentes_afectados,
-       (SELECT count(*) FROM punto_anclaje a WHERE a.id_hito = h.id_hito)   AS puntos_anclaje
+       COALESCE(c.categorias, '')                                  AS categorias,
+       COALESCE(ev.eventos_vigentes, 0)                            AS eventos_vigentes_afectados,
+       COALESCE(an.puntos_anclaje, 0)                              AS puntos_anclaje
   FROM hito_turistico h
+  LEFT JOIN v_hito_categorias c        ON c.id_hito = h.id_hito
+  LEFT JOIN v_hito_eventos_vigentes ev ON ev.id_hito = h.id_hito
+  LEFT JOIN v_hito_anclajes an         ON an.id_hito = h.id_hito
  WHERE h.estado <> 'disponible';
 
 
-
--- ---------------------------------------------------------------------
--- Consultas listas para pegar en JasperSoft Studio (Dataset and Query)
--- ---------------------------------------------------------------------
--- R1: SELECT * FROM v_rep_inventario_territorial
---       WHERE ($P{estado} IS NULL OR nombre_estado = $P{estado})
---       ORDER BY nombre_estado, nombre_municipio
--- R2: SELECT * FROM v_rep_hitos_por_categoria ORDER BY total_hitos DESC, nombre_categoria
--- R3: SELECT * FROM v_rep_agenda_eventos
---       WHERE fecha_fin >= $P{desde} AND fecha_inicio <= $P{hasta}
---       ORDER BY fecha_inicio, nombre_hito
--- R4: SELECT * FROM v_rep_cobertura_ar ORDER BY cobertura, nombre_estado, nombre_hito
--- R5: SELECT * FROM v_rep_hitos_fuera_servicio ORDER BY gravedad, nombre_estado, nombre_hito

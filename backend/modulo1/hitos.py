@@ -90,9 +90,11 @@ def _escribir(conn, sql: str, params: tuple, no_encontrado: str = "No encontrado
 @router.get("/categorias")
 def listar_categorias(conn=Depends(get_conn)):
     return conn.execute(
-        """SELECT c.*, (SELECT count(*) FROM hito_categoria hc
-                         WHERE hc.nombre_categoria = c.nombre_categoria) AS hitos
-             FROM categoria_hito c ORDER BY nombre_categoria"""
+        """SELECT c.nombre_categoria, c.descripcion, count(hc.id_hito) AS hitos
+             FROM categoria_hito c
+             LEFT JOIN hito_categoria hc ON hc.nombre_categoria = c.nombre_categoria
+            GROUP BY c.nombre_categoria, c.descripcion
+            ORDER BY c.nombre_categoria"""
     ).fetchall()
 
 

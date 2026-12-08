@@ -11,41 +11,25 @@
 	<parameter name="P_ESTADO" class="java.lang.String">
 		<description><![CDATA[Estado donde está el hito o donde nace la ruta (vacío = todo el país)]]></description>
 	</parameter>
-	<query language="sql"><![CDATA[-- Cada evaluación es de una ruta o de un hito (nunca de los dos).
--- Los promedios de cada ruta u hito se calculan con funciones de ventana
--- para poder mostrarlos en el encabezado de su grupo.
-WITH ev AS (
-    SELECT e.codigo_resena,
-           e.calificacion,
-           e.seguridad_percibida,
-           e.opinion,
-           e.fecha_emision,
-           e.recorrido_verificado,
-           CASE WHEN e.id_hito IS NULL THEN 'Ruta' ELSE 'Hito' END                 AS tipo,
-           COALESCE(e.nombre_ruta, h.nombre)                                        AS objetivo,
-           CASE WHEN e.id_hito IS NULL
-                THEN 'Sale de ' || e.nombre_municipio_origen || ', ' || e.nombre_estado_origen
-                ELSE h.nombre_parroquia || ', ' || h.nombre_municipio || ', ' || h.nombre_estado END AS zona,
-           COALESCE(e.nombre_estado_origen, h.nombre_estado)                        AS nombre_estado,
-           v.nombre || ' ' || left(v.apellido, 1) || '.'                            AS visitante
-      FROM evaluacion e
-      LEFT JOIN hito_turistico h ON h.id_hito = e.id_hito
-      JOIN visitante v           ON v.id_usuario = e.id_usuario_visitante
-)
-SELECT ev.*,
-       round(avg(calificacion)        OVER w, 1)                          AS promedio_calificacion,
-       round(avg(seguridad_percibida) OVER w, 1)                          AS promedio_seguridad,
-       count(*)                       OVER w                              AS total_resenas,
-       count(*) FILTER (WHERE recorrido_verificado) OVER w                AS resenas_verificadas
-  FROM ev
+	<query language="sql"><![CDATA[-- Evaluaciones con los promedios de su ruta u hito (vistas v_r5_evaluaciones
+-- y v_r5_promedios, script 10 de database/territorio).
+SELECT e.*,
+       p.promedio_calificacion,
+       p.promedio_seguridad,
+       p.total_resenas,
+       p.resenas_verificadas
+  FROM v_r5_evaluaciones e
+  JOIN v_r5_promedios p
+    ON p.tipo = e.tipo
+   AND p.objetivo = e.objetivo
+   AND p.zona = e.zona
  WHERE (CAST($P{P_TIPO} AS varchar) IS NULL
-        OR lower(tipo) LIKE translate(lower(left(trim($P{P_TIPO}), 3)), 'áéíóúü', 'aeiouu') || '%')
+        OR lower(e.tipo) LIKE translate(lower(left(trim($P{P_TIPO}), 3)), 'áéíóúü', 'aeiouu') || '%')
    AND (CAST($P{P_NOMBRE} AS varchar) IS NULL
-        OR translate(lower(objetivo), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_NOMBRE}), 'áéíóúü', 'aeiouu') || '%')
+        OR translate(lower(e.objetivo), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_NOMBRE}), 'áéíóúü', 'aeiouu') || '%')
    AND (CAST($P{P_ESTADO} AS varchar) IS NULL
-        OR translate(lower(nombre_estado), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
-WINDOW w AS (PARTITION BY tipo, objetivo, zona)
- ORDER BY promedio_calificacion DESC, total_resenas DESC, tipo, objetivo, zona, fecha_emision DESC]]></query>
+        OR translate(lower(e.nombre_estado), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
+ ORDER BY p.promedio_calificacion DESC, p.total_resenas DESC, e.tipo, e.objetivo, e.zona, e.fecha_emision DESC]]></query>
 	<field name="codigo_resena" class="java.lang.String"/>
 	<field name="calificacion" class="java.lang.Integer"/>
 	<field name="seguridad_percibida" class="java.lang.Integer"/>

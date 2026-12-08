@@ -1,25 +1,9 @@
 -- Autor: Andrés De La Rosa
 -- Modulo: Territorio
--- Script 09: Trigger RE-06 (lado de la ruta)
---
---   RE-06: todo hito de una experiencia promocional debe estar en la ruta de
+-- Script 09: Trigger RE-06  RE-06: todo hito de una experiencia promocional debe estar en la ruta de
 --   esa experiencia (experiencia_engloba_hito vs. ruta_incluye).
---
---   El lado de la experiencia ya lo cubre María Rebeca en
---   database/usuarios/07_triggers_sps_ofertas_credenciales_evaluacion.sql:
---     trg_exp_hito_en_ruta ... no deja asociar a una experiencia un hito que
---                              no esté en su ruta
---     trg_exp_cambio_ruta .... no deja cambiar la ruta de una experiencia si
---                              sus hitos no están en la nueva
---   Faltaba el otro lado, que es este script: que no se pueda QUITAR un hito
---   de una ruta (borrarlo o cambiarlo en ruta_incluye) mientras una
---   experiencia promocional de esa ruta lo incluya.
---
--- Es un CONSTRAINT TRIGGER diferido: se revisa al confirmar la transacción.
--- Así se puede reordenar o rearmar la secuencia de una ruta (borrar y volver
--- a insertar el hito) sin que falle a mitad de camino.
--- No modifica ninguna tabla ni ningún trigger de Ariana o María Rebeca.
--- Se puede correr varias veces.
+
+
 
 
 CREATE OR REPLACE FUNCTION public.fn_tg_re06_hito_sigue_en_ruta()
@@ -27,8 +11,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_titulo VARCHAR;
-    v_id_exp INTEGER;
+    r RECORD;
 BEGIN
     IF OLD.id_hito IS NULL THEN
         RETURN NULL;                       -- era una parada, no un hito
@@ -46,20 +29,20 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    SELECT ep.id_expprom, ep.titulo
-    INTO v_id_exp, v_titulo
-    FROM public.experiencia_promocional ep
-    JOIN public.experiencia_engloba_hito eh ON eh.id_expprom = ep.id_expprom
-    WHERE ep.nombre_ruta = OLD.nombre_ruta
-      AND ep.nombre_estado_origen = OLD.nombre_estado_origen
-      AND ep.nombre_municipio_origen = OLD.nombre_municipio_origen
-      AND eh.id_hito = OLD.id_hito
-    LIMIT 1;
-
-    IF FOUND THEN
+    -- Cursor con las experiencias de esa ruta que incluyen el hito: con la primera basta
+    FOR r IN
+        SELECT ep.id_expprom, ep.titulo
+        FROM public.experiencia_promocional ep
+        JOIN public.experiencia_engloba_hito eh ON eh.id_expprom = ep.id_expprom
+        WHERE ep.nombre_ruta = OLD.nombre_ruta
+          AND ep.nombre_estado_origen = OLD.nombre_estado_origen
+          AND ep.nombre_municipio_origen = OLD.nombre_municipio_origen
+          AND eh.id_hito = OLD.id_hito
+        ORDER BY ep.id_expprom
+    LOOP
         RAISE EXCEPTION 'RE-06: el hito % no se puede quitar de la ruta % (%, %) porque la experiencia promocional "%" (#%) lo incluye.',
-            OLD.id_hito, OLD.nombre_ruta, OLD.nombre_estado_origen, OLD.nombre_municipio_origen, v_titulo, v_id_exp;
-    END IF;
+            OLD.id_hito, OLD.nombre_ruta, OLD.nombre_estado_origen, OLD.nombre_municipio_origen, r.titulo, r.id_expprom;
+    END LOOP;
 
     RETURN NULL;
 END;

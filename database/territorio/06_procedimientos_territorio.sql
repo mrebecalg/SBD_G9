@@ -1,22 +1,9 @@
 -- Autor: Andrés De La Rosa
 -- Modulo: Territorio
 -- Script 06: Procedimientos almacenados y funciones
---
---   sp_registrar_estado ....... crea un estado con su primer municipio y
---                               parroquia (RER-01)
---   sp_registrar_municipio .... crea un municipio con su primera parroquia
---                               (RER-01)
---   fn_registrar_hito ......... crea un hito con sus categorías (RER-31) y
---                               devuelve su id
---   fn_rutas_de_hito .......... consulta 1: rutas fijas o dinámicas que
---                               incluyen un hito
---   fn_anclajes_cercanos ...... consulta 5: recursos 3D de los hitos
---                               cercanos a una posición (realidad aumentada)
-
 
 -- =====================================================================
 -- Registro de un estado con su primer municipio y parroquia
--- Uso: CALL sp_registrar_estado('Nueva Esparta', 'Arismendi', 'Arismendi');
 -- =====================================================================
 CREATE OR REPLACE PROCEDURE public.sp_registrar_estado(
     p_estado VARCHAR,
@@ -39,7 +26,6 @@ $$;
 
 -- =====================================================================
 -- Registro de un municipio con su primera parroquia
--- Uso: CALL sp_registrar_municipio('Miranda', 'Plaza', 'Guarenas');
 -- =====================================================================
 CREATE OR REPLACE PROCEDURE public.sp_registrar_municipio(
     p_estado VARCHAR,
@@ -59,9 +45,6 @@ $$;
 
 -- =====================================================================
 -- Registro de un hito con sus categorías. Devuelve el id del hito.
--- Uso: SELECT fn_registrar_hito('Mirador de Galipán', 'disponible', TRUE,
---          NULL, NULL, 10.5560, -66.8890, 1850, 'La Guaira', 'Vargas',
---          'Macuto', ARRAY['Mirador', 'Natural']);
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_registrar_hito(
     p_nombre VARCHAR,
@@ -109,8 +92,6 @@ $$;
 
 -- =====================================================================
 -- Consulta 1: rutas (fijas o dinámicas) en las que está incluido un hito
--- Uso: SELECT * FROM fn_rutas_de_hito(1);
--- La ficha del hito está en la vista v_hito_ficha (script 03).
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_rutas_de_hito(p_id_hito INTEGER)
 RETURNS TABLE (
@@ -129,14 +110,8 @@ AS $$
            r.nombre_estado_origen,
            r.nombre_municipio_origen,
            CASE
-               WHEN EXISTS (SELECT 1 FROM public.ruta_fija f
-                            WHERE f.nombre_ruta = r.nombre
-                              AND f.nombre_estado_origen = r.nombre_estado_origen
-                              AND f.nombre_municipio_origen = r.nombre_municipio_origen) THEN 'fija'
-               WHEN EXISTS (SELECT 1 FROM public.ruta_dinamica d
-                            WHERE d.nombre_ruta = r.nombre
-                              AND d.nombre_estado_origen = r.nombre_estado_origen
-                              AND d.nombre_municipio_origen = r.nombre_municipio_origen) THEN 'dinámica'
+               WHEN f.nombre_ruta IS NOT NULL THEN 'fija'
+               WHEN d.nombre_ruta IS NOT NULL THEN 'dinámica'
                ELSE 'sin clasificar'
            END,
            ri.orden,
@@ -148,16 +123,39 @@ AS $$
       ON r.nombre = ri.nombre_ruta
      AND r.nombre_estado_origen = ri.nombre_estado_origen
      AND r.nombre_municipio_origen = ri.nombre_municipio_origen
+    LEFT JOIN public.ruta_fija f
+      ON f.nombre_ruta = r.nombre
+     AND f.nombre_estado_origen = r.nombre_estado_origen
+     AND f.nombre_municipio_origen = r.nombre_municipio_origen
+    LEFT JOIN public.ruta_dinamica d
+      ON d.nombre_ruta = r.nombre
+     AND d.nombre_estado_origen = r.nombre_estado_origen
+     AND d.nombre_municipio_origen = r.nombre_municipio_origen
     WHERE ri.id_hito = p_id_hito
     ORDER BY r.nombre, r.nombre_estado_origen, r.nombre_municipio_origen;
 $$;
 
 
 -- =====================================================================
+-- Distancia en metros entre dos puntos con altura: la horizontal
+-- (Haversine) combinada con la diferencia de altura
+-- =====================================================================
+CREATE OR REPLACE FUNCTION public.fn_distancia_3d_m(
+    lat1 NUMERIC, lon1 NUMERIC, alt1 NUMERIC,
+    lat2 NUMERIC, lon2 NUMERIC, alt2 NUMERIC)
+RETURNS NUMERIC
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT sqrt(power(public.fn_distancia_m(lat1, lon1, lat2, lon2), 2)
+              + power(alt1 - alt2, 2));
+$$;
+
+
+-- =====================================================================
 -- Consulta 5 (realidad aumentada): puntos de anclaje de los hitos
--- cercanos a una latitud, longitud y elevación de origen.
--- La distancia combina la horizontal (Haversine) con la diferencia de
--- altura. No muestra hitos cerrados permanentemente.
+-- cercanos a una latitud, longitud y elevación de origen, del más
+-- cercano al más lejano. No muestra hitos cerrados permanentemente.
 -- Uso: SELECT * FROM fn_anclajes_cercanos(10.5060, -66.9143, 901, 300);
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_anclajes_cercanos(
@@ -177,35 +175,42 @@ RETURNS TABLE (
     inclinacion NUMERIC,
     rotacion NUMERIC,
     escala NUMERIC)
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 AS $$
-    SELECT a.id_anclaje,
-           a.id_recurso_3d,
-           h.id_hito,
-           h.nombre,
-           round(d.distancia, 1),
-           d.distancia <= a.radio_activacion,
-           a.altitud_suelo,
-           a.azimut,
-           a.inclinacion,
-           a.rotacion,
-           a.escala
-    FROM public.punto_anclaje a
-    JOIN public.hito_turistico h ON h.id_hito = a.id_hito
-    CROSS JOIN LATERAL (
-        SELECT sqrt(
-                   power(public.fn_distancia_m(p_latitud, p_longitud, a.latitud, a.longitud), 2)
-                 + power(COALESCE(p_elevacion, h.elevacion) - (h.elevacion + a.altitud_suelo), 2)
-               ) AS distancia
-    ) d
-    -- Filtro previo por caja (1 grado de latitud ≈ 111 km) para no calcular
-    -- Haversine sobre toda la tabla
-    WHERE a.latitud BETWEEN p_latitud - p_radio_busqueda / 111000.0
-                        AND p_latitud + p_radio_busqueda / 111000.0
-      AND a.longitud BETWEEN p_longitud - p_radio_busqueda / (111000.0 * cos(radians(p_latitud::float8)))::numeric
-                         AND p_longitud + p_radio_busqueda / (111000.0 * cos(radians(p_latitud::float8)))::numeric
-      AND d.distancia <= p_radio_busqueda
-      AND h.estado <> 'cerrado permanentemente'
-    ORDER BY d.distancia;
+DECLARE
+    r RECORD;
+BEGIN
+    -- Cursor con los anclajes de la zona. El filtro por caja
+    -- (1 grado de latitud ≈ 111 km) evita calcular Haversine sobre toda la tabla.
+    FOR r IN
+        SELECT a.id_anclaje, a.id_recurso_3d, h.id_hito, h.nombre, a.radio_activacion,
+               a.altitud_suelo, a.azimut, a.inclinacion, a.rotacion, a.escala,
+               public.fn_distancia_3d_m(p_latitud, p_longitud, COALESCE(p_elevacion, h.elevacion),
+                                        a.latitud, a.longitud, h.elevacion + a.altitud_suelo) AS distancia
+        FROM public.punto_anclaje a
+        JOIN public.hito_turistico h ON h.id_hito = a.id_hito
+        WHERE a.latitud BETWEEN p_latitud - p_radio_busqueda / 111000.0
+                            AND p_latitud + p_radio_busqueda / 111000.0
+          AND a.longitud BETWEEN p_longitud - p_radio_busqueda / (111000.0 * cos(radians(p_latitud::float8)))::numeric
+                             AND p_longitud + p_radio_busqueda / (111000.0 * cos(radians(p_latitud::float8)))::numeric
+          AND h.estado <> 'cerrado permanentemente'
+        ORDER BY distancia
+    LOOP
+        IF r.distancia <= p_radio_busqueda THEN
+            id_anclaje           := r.id_anclaje;
+            id_recurso_3d        := r.id_recurso_3d;
+            id_hito              := r.id_hito;
+            nombre_hito          := r.nombre;
+            distancia_m          := round(r.distancia, 1);
+            dentro_de_activacion := r.distancia <= r.radio_activacion;
+            altitud_suelo        := r.altitud_suelo;
+            azimut               := r.azimut;
+            inclinacion          := r.inclinacion;
+            rotacion             := r.rotacion;
+            escala               := r.escala;
+            RETURN NEXT;
+        END IF;
+    END LOOP;
+END;
 $$;

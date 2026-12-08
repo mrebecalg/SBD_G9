@@ -12,15 +12,6 @@
 --   RER-07 hito cerrado sin eventos vigentes ..... triggers (este script)
 --   RER-08 hito frente a incidencias críticas .... triggers (este script)
 --   RER-31 todo hito tiene al menos una categoría  triggers (este script)
---
--- RE-06 del modelo conceptual (todo hito de una experiencia promocional debe
--- estar en la ruta de esa experiencia) se cumple con dos grupos de triggers:
---   lado de la experiencia ... trg_exp_hito_en_ruta y trg_exp_cambio_ruta
---                              (María Rebeca, database/usuarios/07_...sql)
---   lado de la ruta .......... tg_re06_ruta_incluye (script 09 de este módulo)
-
-
-
 
 -- =====================================================================
 -- Función auxiliar: distancia en metros entre dos puntos
@@ -169,22 +160,22 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_inicio public.evento.fecha_inicio%TYPE;
-    v_fin public.evento.fecha_fin%TYPE;
+    r RECORD;
 BEGIN
-    SELECT e.fecha_inicio, e.fecha_fin INTO v_inicio, v_fin
-    FROM public.evento e
-    WHERE e.id_hito = NEW.id_hito
-      AND e.nombre_evento = NEW.nombre_evento
-      AND e.id_evento IS DISTINCT FROM NEW.id_evento
-      AND NOT (e.fecha_fin < NEW.fecha_inicio OR NEW.fecha_fin < e.fecha_inicio)
-    LIMIT 1;
-
-    IF FOUND THEN
+    -- Cursor con las ocurrencias que se solapan: con la primera basta para rechazar
+    FOR r IN
+        SELECT e.fecha_inicio, e.fecha_fin
+        FROM public.evento e
+        WHERE e.id_hito = NEW.id_hito
+          AND e.nombre_evento = NEW.nombre_evento
+          AND e.id_evento IS DISTINCT FROM NEW.id_evento
+          AND NOT (e.fecha_fin < NEW.fecha_inicio OR NEW.fecha_fin < e.fecha_inicio)
+        ORDER BY e.fecha_inicio
+    LOOP
         RAISE EXCEPTION 'RER-03: el evento "%" del hito % se solapa con otra ocurrencia (% a %)',
-            NEW.nombre_evento, NEW.id_hito, v_inicio, v_fin
+            NEW.nombre_evento, NEW.id_hito, r.fecha_inicio, r.fecha_fin
             USING ERRCODE = 'check_violation';
-    END IF;
+    END LOOP;
     RETURN NEW;
 END;
 $$;
@@ -283,19 +274,20 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_anclaje public.punto_anclaje.id_anclaje%TYPE;
+    r RECORD;
 BEGIN
-    SELECT a.id_anclaje INTO v_anclaje
-    FROM public.punto_anclaje a
-    WHERE a.id_hito = NEW.id_hito
-      AND public.fn_distancia_m(a.latitud, a.longitud, NEW.latitud, NEW.longitud) > a.radio_activacion
-    LIMIT 1;
-
-    IF FOUND THEN
+    -- Cursor con los anclajes que quedarían lejos: con el primero basta para rechazar
+    FOR r IN
+        SELECT a.id_anclaje
+        FROM public.punto_anclaje a
+        WHERE a.id_hito = NEW.id_hito
+          AND public.fn_distancia_m(a.latitud, a.longitud, NEW.latitud, NEW.longitud) > a.radio_activacion
+        ORDER BY a.id_anclaje
+    LOOP
         RAISE EXCEPTION 'RER-05: al mover el hito %, el punto de anclaje % queda fuera de su radio de activación',
-            NEW.id_hito, v_anclaje
+            NEW.id_hito, r.id_anclaje
             USING ERRCODE = 'check_violation';
-    END IF;
+    END LOOP;
     RETURN NEW;
 END;
 $$;

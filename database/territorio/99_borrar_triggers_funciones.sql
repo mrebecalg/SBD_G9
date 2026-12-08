@@ -57,6 +57,7 @@ DROP FUNCTION  IF EXISTS public.fn_registrar_hito(varchar, varchar, boolean, tim
 DROP PROCEDURE IF EXISTS public.sp_registrar_estado(varchar, varchar, varchar);
 DROP PROCEDURE IF EXISTS public.sp_registrar_municipio(varchar, varchar, varchar);
 DROP FUNCTION  IF EXISTS public.fn_anclajes_cercanos(numeric, numeric, numeric, numeric);
+DROP FUNCTION  IF EXISTS public.fn_distancia_3d_m(numeric, numeric, numeric, numeric, numeric, numeric);
 DROP FUNCTION  IF EXISTS public.fn_rutas_de_hito(integer);
 
 -- 3b. Funciones de valor agregado del script 07

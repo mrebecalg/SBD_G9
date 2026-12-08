@@ -1,39 +1,11 @@
 -- Autor: Andrés De La Rosa
 -- Modulo: Territorio
--- Script 08: Funcionalidad de valor agregado
---
---   "Calculadora de duración estimada y secuencia para rutas dinámicas"
---
---   Al elegir varios hitos para armar una ruta personalizada, les asigna su
---   orden correlativo de visita (1, 2, 3...) y suma el tiempo estimado total
---   del recorrido según el modo de traslado elegido.
---
---   fn_minutos_visita_hito ...... minutos sugeridos para visitar un hito,
---                                 según sus categorías
---   fn_calcular_ruta_dinamica ... secuencia con tiempos de traslado, espera,
---                                 visita, hora de llegada y total acumulado
---
--- Usa public.fn_distancia_m (script 05). Solo lee: no inserta ni modifica
--- nada, así que no afecta las tablas de los otros módulos.
--- Se puede correr varias veces (CREATE OR REPLACE).
---
--- Supuestos del cálculo (documentados para la entrega):
---   * Distancia entre hitos: Haversine (línea recta) x 1,3 de rodeo por calles.
---   * Velocidad promedio por modo (mismo dominio que via_modo_recorrido):
---       a pie 4,5 km/h · bicicleta 14 km/h · transporte público 18 km/h
---       (+10 min de espera por tramo) · vehículo adaptado 25 km/h.
---   * Los tramos cortos (500 m o menos) se hacen a pie en cualquier modo:
---     no tiene sentido esperar un autobús para cruzar la calle.
---   * Visita: el mayor tiempo entre las categorías del hito (45 min si no
---     tiene ninguna de la tabla de abajo).
---   * Si se llega a un hito con horario antes de que abra, se espera a que
---     abra. Si cierra antes de terminar la visita o no está disponible, se
---     avisa en la columna "aviso".
+-- "Calculadora de duración estimada y secuencia para rutas dinámicas"
+
 
 
 -- =====================================================================
 -- Minutos sugeridos de visita de un hito, según sus categorías
--- Uso: SELECT fn_minutos_visita_hito(1);
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_minutos_visita_hito(p_id_hito INTEGER)
 RETURNS INTEGER
@@ -64,11 +36,6 @@ $$;
 
 -- =====================================================================
 -- Calculadora de duración y secuencia de una ruta dinámica
--- Uso:
---   SELECT * FROM fn_calcular_ruta_dinamica(ARRAY[3, 1, 7], 'a pie');
---   SELECT * FROM fn_calcular_ruta_dinamica(ARRAY[3, 1, 7], 'bicicleta', '08:30', true);
---     (el último parámetro reordena los hitos por cercanía, empezando por el primero)
--- El total del recorrido es min_acumulados de la última fila.
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_calcular_ruta_dinamica(
     p_hitos INTEGER[],
@@ -98,12 +65,19 @@ DECLARE
     v_pendientes    INTEGER[];
     v_actual        INTEGER;
     v_siguiente     INTEGER;
-    v_reloj         INTEGER := 0;     -- minutos desde la hora de inicio
+    v_reloj         INTEGER := 0;     
     v_inicio_min    INTEGER;
     v_llegada_min   INTEGER;
     h               RECORD;
     h_anterior      RECORD;
     i               INTEGER;
+    -- Cursor: los hitos candidatos, del más cercano al más lejano de p_desde
+    c_mas_cercano CURSOR (p_desde INTEGER, p_candidatos INTEGER[]) FOR
+        SELECT b.id_hito
+        FROM public.hito_turistico a, public.hito_turistico b
+        WHERE a.id_hito = p_desde
+          AND b.id_hito = ANY (p_candidatos)
+        ORDER BY public.fn_distancia_m(a.latitud, a.longitud, b.latitud, b.longitud), b.id_hito;
 BEGIN
     -- Validaciones
     IF p_hitos IS NULL OR cardinality(p_hitos) < 2 THEN
@@ -112,7 +86,7 @@ BEGIN
     IF cardinality(p_hitos) > 30 THEN
         RAISE EXCEPTION 'La ruta admite como máximo 30 hitos.';
     END IF;
-    IF (SELECT count(DISTINCT x) FROM unnest(p_hitos) x) <> cardinality(p_hitos) THEN
+    IF EXISTS (SELECT x FROM unnest(p_hitos) x GROUP BY x HAVING count(*) > 1) THEN
         RAISE EXCEPTION 'Un hito no puede repetirse en la misma ruta.';
     END IF;
     IF EXISTS (SELECT 1 FROM unnest(p_hitos) x
@@ -141,12 +115,9 @@ BEGIN
         v_pendientes := p_hitos[2:];
         v_actual     := p_hitos[1];
         WHILE cardinality(v_pendientes) > 0 LOOP
-            SELECT x INTO v_siguiente
-            FROM unnest(v_pendientes) x
-            JOIN public.hito_turistico a ON a.id_hito = v_actual
-            JOIN public.hito_turistico b ON b.id_hito = x
-            ORDER BY public.fn_distancia_m(a.latitud, a.longitud, b.latitud, b.longitud), x
-            LIMIT 1;
+            OPEN c_mas_cercano(v_actual, v_pendientes);
+            FETCH c_mas_cercano INTO v_siguiente;
+            CLOSE c_mas_cercano;
             v_secuencia  := v_secuencia || v_siguiente;
             v_pendientes := array_remove(v_pendientes, v_siguiente);
             v_actual     := v_siguiente;
@@ -169,7 +140,6 @@ BEGIN
         ubicacion := h.ubicacion;
         aviso     := NULL;
 
-        -- Traslado desde el hito anterior
         IF i = 1 THEN
             distancia_m  := 0;
             min_traslado := 0;
@@ -185,7 +155,6 @@ BEGIN
         v_reloj := v_reloj + min_traslado;
         v_llegada_min := v_inicio_min + v_reloj;
 
-        -- Si tiene horario y se llega antes de que abra, se espera
         min_espera := 0;
         IF NOT h.libre_acceso THEN
             min_espera := GREATEST(0,
