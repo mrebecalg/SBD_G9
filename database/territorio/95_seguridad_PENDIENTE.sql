@@ -3,9 +3,7 @@
 -- Módulo 1: Territorio y Patrimonio (Hitos Turísticos)
 -- Script 95: SEGURIDAD — PENDIENTE
 --
--- ⚠️ POR AHORA NO EJECUTAR. Acuerdo del grupo: roles y seguridad se hacen
--- al final del proyecto, todos juntos. Aquí queda lo del Módulo 1 para
--- ese momento.
+-- Correr después de database/seguridad/seguridad_general.sql.
 --
 -- Qué hace: Supabase da acceso a las tablas de "public" a los roles anon
 -- y authenticated (su API REST automática). La app entra por FastAPI con
