@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
-import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import { getReportesModulo3 } from '../services/api.js'
@@ -415,7 +414,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Historial reciente de credenciales</h3>
-            <SelectorLista v-model="tabla_rep_cred.searchQuery.value" :opciones="tabla_rep_cred.searchOptions.value" placeholder="Elegir de la lista: código, hito o estado" />
+            <input
+              v-model="tabla_rep_cred.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por código, hito o estado..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -457,7 +461,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Resumen de mis evaluaciones</h3>
-            <SelectorLista v-model="tabla_rep_eval.searchQuery.value" :opciones="tabla_rep_eval.searchOptions.value" placeholder="Elegir de la lista: ruta, hito u opinión" />
+            <input
+              v-model="tabla_rep_eval.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por ruta, hito u opinión..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -521,7 +530,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Desempeño de experiencias promocionales</h3>
-            <SelectorLista v-model="tabla_rep_exp.searchQuery.value" :opciones="tabla_rep_exp.searchOptions.value" placeholder="Elegir de la lista: título o ruta" />
+            <input
+              v-model="tabla_rep_exp.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por título o ruta..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -561,7 +575,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Últimos canjes validados</h3>
-            <SelectorLista v-model="tabla_rep_canjes.searchQuery.value" :opciones="tabla_rep_canjes.searchOptions.value" placeholder="Elegir de la lista: código, hito o visitante" />
+            <input
+              v-model="tabla_rep_canjes.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar por código, hito o visitante..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -641,7 +660,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Distribución de guías certificados por zona</h3>
-            <SelectorLista v-model="tabla_rep_zonas.searchQuery.value" :opciones="tabla_rep_zonas.searchOptions.value" placeholder="Elegir de la lista: zona" />
+            <input
+              v-model="tabla_rep_zonas.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar zona..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -679,7 +703,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Ranking de rutas e hitos mejor valorados</h3>
-            <SelectorLista v-model="tabla_rep_ranking.searchQuery.value" :opciones="tabla_rep_ranking.searchOptions.value" placeholder="Elegir de la lista: ruta, hito o tipo" />
+            <input
+              v-model="tabla_rep_ranking.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar ruta, hito o tipo..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -721,7 +750,12 @@ onMounted(() => {
         <div class="c tabla-bloque">
           <div class="tabla-header-bar">
             <h3 class="titulo-tabla-inline">Experiencias promocionales vigentes y ocupación de cupos</h3>
-            <SelectorLista v-model="tabla_rep_vigentes.searchQuery.value" :opciones="tabla_rep_vigentes.searchOptions.value" placeholder="Elegir de la lista: experiencia, comercio o ruta" />
+            <input
+              v-model="tabla_rep_vigentes.searchQuery.value"
+              type="text"
+              class="tabla-search no-print"
+              placeholder="Buscar experiencia, comercio o ruta..."
+            />
           </div>
           <table class="tabla-datos">
             <thead>
@@ -772,7 +806,12 @@ onMounted(() => {
               Paradas bloqueadas por cierre vial: <b>{{ mov_alertas_transbordo.length }}</b>
             </small>
           </div>
-          <SelectorLista v-model="tabla_mov_rutas.searchQuery.value" :opciones="tabla_mov_rutas.searchOptions.value" placeholder="Elegir de la lista: ruta, estado, semáforo" />
+          <input
+            v-model="tabla_mov_rutas.searchQuery.value"
+            type="text"
+            class="no-print"
+            placeholder="Buscar ruta, estado, semáforo..."
+          />
         </div>
         <table class="tabla-datos">
           <thead>
@@ -814,7 +853,12 @@ onMounted(() => {
       <div class="c" style="padding: 18px;">
         <div class="tabla-header">
           <h3 style="margin: 0;">Reporte de Incidencias en Vías e Hitos</h3>
-          <SelectorLista v-model="tabla_mov_inc.searchQuery.value" :opciones="tabla_mov_inc.searchOptions.value" placeholder="Elegir de la lista: elemento, severidad, estado" />
+          <input
+            v-model="tabla_mov_inc.searchQuery.value"
+            type="text"
+            class="no-print"
+            placeholder="Buscar elemento, severidad, estado..."
+          />
         </div>
         <table class="tabla-datos">
           <thead>

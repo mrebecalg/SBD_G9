@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
-import SelectorLista from '../components/SelectorLista.vue'
 import {
   getCatalogos,
   getEvaluaciones,
@@ -41,12 +40,6 @@ const cargando = ref(false)
 const err_msg = ref('')
 
 const total_paginas = computed(() => Math.max(1, Math.ceil(total.value / page_size.value)))
-
-// Opciones del buscador: rutas e hitos que se pueden valorar
-const opciones_busqueda = computed(() => [
-  ...rutas.value.map((r) => ({ valor: r.nombre_ruta, etiqueta: r.nombre_ruta, detalle: `Ruta · ${r.estado} / ${r.municipio}` })),
-  ...hitos.value.map((h) => ({ valor: h.nombre, etiqueta: h.nombre, detalle: 'Hito' })),
-])
 
 async function cargarResumen() {
   cargando_resumen.value = true
@@ -209,7 +202,7 @@ onMounted(async () => {
       <div class="filtros-grid">
         <div>
           <label>Búsqueda</label>
-          <SelectorLista v-model="filtros.search" :opciones="opciones_busqueda" placeholder="Elegir ruta o hito…" @cambio="page = 1; cargarEvaluaciones()" />
+          <input v-model="filtros.search" type="text" placeholder="Comentario, visitante, ruta o hito" />
         </div>
         <div>
           <label>Tipo</label>

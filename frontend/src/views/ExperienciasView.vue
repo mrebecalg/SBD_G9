@@ -1,7 +1,6 @@
 <script setup>
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
-import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -740,7 +739,11 @@ onMounted(async () => {
         <div class="filtros-grid-3">
           <div class="span-2-search">
             <label>Búsqueda rápida</label>
-            <SelectorLista v-model="tabla_exp.searchQuery.value" :opciones="tabla_exp.searchOptions.value" placeholder="Elegir de la lista: título, código promocional, descripción, comercio, guía o ruta" />
+            <input
+              v-model="tabla_exp.searchQuery.value"
+              type="text"
+              placeholder="Título, código promocional, descripción, comercio, guía o ruta..."
+            />
           </div>
           <div>
             <label>Vigencia</label>
@@ -897,7 +900,11 @@ onMounted(async () => {
       <div class="c" style="padding: 18px; margin-bottom: 18px;">
         <div>
           <label>Búsqueda rápida</label>
-          <SelectorLista v-model="tabla_com.searchQuery.value" :opciones="tabla_com.searchOptions.value" placeholder="Elegir de la lista: comercio, categoría, ruta, ubicación o experiencia" />
+          <input
+            v-model="tabla_com.searchQuery.value"
+            type="text"
+            placeholder="Comercio, categoría, ruta, ubicación o experiencia..."
+          />
         </div>
         <div class="filtros-grid-4" style="margin-top: 12px;">
           <div>

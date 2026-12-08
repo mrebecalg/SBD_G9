@@ -2,7 +2,6 @@
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import FrameShell from '../components/FrameShell.vue'
-import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -762,7 +761,11 @@ onUnmounted(() => {
       <div class="filtros-grid">
         <div>
           <label>Búsqueda rápida</label>
-          <SelectorLista v-model="tabla_cred.searchQuery.value" :opciones="tabla_cred.searchOptions.value" placeholder="Elegir de la lista: código, hito, ubicación, visitante o validador" />
+          <input
+            v-model="tabla_cred.searchQuery.value"
+            type="text"
+            placeholder="Código, hito, ubicación, visitante o validador..."
+          />
         </div>
         <div>
           <label>Estado</label>

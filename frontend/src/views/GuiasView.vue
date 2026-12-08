@@ -1,7 +1,6 @@
 <script setup>
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
-import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import { getCatalogos, getGuias } from '../services/api.js'
@@ -281,7 +280,11 @@ onMounted(cargarGuias)
       <!-- Fila 1: Búsqueda general a ancho completo (100%) -->
       <div class="busqueda-full">
         <label>Búsqueda general</label>
-        <SelectorLista v-model="tabla_guias.searchQuery.value" :opciones="tabla_guias.searchOptions.value" placeholder="Elegir de la lista: nombre, apellido, acreditación, zona asignada, ruta, idioma o especialidad" />
+        <input
+          v-model="tabla_guias.searchQuery.value"
+          type="text"
+          placeholder="Buscar por nombre, apellido, acreditación, zona asignada, ruta, idioma o especialidad..."
+        />
       </div>
 
       <!-- Filas inferiores: Desplegables en cascada + horas -->

@@ -4,7 +4,7 @@
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 0. ROLES DEL NEGOCIO 
+-- 0. ROLES DEL NEGOCIO
 -- ----------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -23,18 +23,28 @@ GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO rol_dba_rutas;
 GRANT ALL PRIVILEGES ON ALL PROCEDURES IN SCHEMA public TO rol_dba_rutas;
 
 -- ============================================================================
--- MÓDULO 1: TERRITORIO, HITOS TURÍSTICOS Y REALIDAD AUMENTADA   
+-- MÓDULO 1: TERRITORIO, HITOS TURÍSTICOS Y REALIDAD AUMENTADA
 -- ============================================================================
 
 -- Visitante, Guía y Comercio: solo lectura de territorio, hitos, categorías, eventos y puntos de anclaje RA
 GRANT SELECT ON public.estado, public.municipio, public.parroquia,
-                public.hito_turistico, public.categoria_hito, public.evento,
-                public.punto_anclaje TO rol_visitante, rol_guia, rol_comercio;
+                public.hito_turistico, public.categoria_hito, public.hito_categoria,
+                public.evento, public.punto_anclaje TO rol_visitante, rol_guia, rol_comercio;
+
+-- Ficha del hito (vistas de apoyo del script 03)
+GRANT SELECT ON public.v_hito_ficha, public.v_hito_categorias, public.v_hito_eventos_vigentes,
+                public.v_hito_anclajes TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
 
 -- Institución: gestión completa sobre territorio, hitos, categorías, eventos y puntos de anclaje RA
 GRANT ALL PRIVILEGES ON public.estado, public.municipio, public.parroquia,
-                        public.hito_turistico, public.categoria_hito, public.evento,
-                        public.punto_anclaje TO rol_institucion;
+                        public.hito_turistico, public.categoria_hito, public.hito_categoria,
+                        public.evento, public.punto_anclaje TO rol_institucion;
+
+-- Institución: vistas de reportes del módulo 1 (scripts 04 y 10)
+GRANT SELECT ON public.v_rep_inventario_territorial, public.v_rep_hitos_por_categoria,
+                public.v_rep_agenda_eventos, public.v_rep_cobertura_ar, public.v_rep_hitos_fuera_servicio,
+                public.v_r1_actividad_dia, public.v_r3_incidencias, public.v_r5_evaluaciones,
+                public.v_r5_promedios TO rol_institucion;
 
 -- ============================================================================
 -- MÓDULO 2: RUTAS, RECORRIDOS, VÍAS, PARADAS E INCIDENCIAS
@@ -57,20 +67,40 @@ GRANT SELECT ON public.ruta, public.ruta_fija, public.via, public.parada TO rol_
 GRANT ALL PRIVILEGES ON public.ruta, public.ruta_fija, public.via, public.parada, public.incidencia TO rol_institucion;
 GRANT SELECT ON public.ruta_dinamica, public.recorrido TO rol_institucion;
 
+-- Tablas de detalle de rutas y vías: lectura para todos, gestión para institución
+GRANT SELECT ON public.ruta_incluye, public.ruta_recorre_via, public.ruta_usa_parada,
+                public.parada_cercana_hito, public.via_modo_recorrido, public.dinamica_preferencia,
+                public.guia_acompana_ruta TO rol_visitante, rol_guia, rol_comercio;
+GRANT ALL PRIVILEGES ON public.ruta_incluye, public.ruta_recorre_via, public.ruta_usa_parada,
+                        public.parada_cercana_hito, public.via_modo_recorrido,
+                        public.guia_acompana_ruta TO rol_institucion;
+GRANT SELECT ON public.dinamica_preferencia TO rol_institucion;
+
+-- Visitante: arma su ruta dinámica (la fila en ruta, sus hitos y sus preferencias)
+GRANT INSERT ON public.ruta TO rol_visitante;
+GRANT INSERT, UPDATE, DELETE ON public.ruta_incluye, public.dinamica_preferencia TO rol_visitante;
+
 -- Row-Level Security (RLS) para rutas dinámicas y recorridos
 ALTER TABLE public.ruta_dinamica ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recorrido ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS pol_ruta_dinamica_visitante ON public.ruta_dinamica;
 CREATE POLICY pol_ruta_dinamica_visitante ON public.ruta_dinamica
   FOR ALL TO rol_visitante
-  USING (id_visitante::text = current_setting('app.current_user_id', true));
+  USING (id_usuario_creador::text = current_setting('app.current_user_id', true));
 
+DROP POLICY IF EXISTS pol_ruta_dinamica_institucion ON public.ruta_dinamica;
+CREATE POLICY pol_ruta_dinamica_institucion ON public.ruta_dinamica
+  FOR SELECT TO rol_institucion USING (true);
+
+DROP POLICY IF EXISTS pol_recorrido_visitante ON public.recorrido;
 CREATE POLICY pol_recorrido_visitante ON public.recorrido
   FOR ALL TO rol_visitante
-  USING (id_visitante::text = current_setting('app.current_user_id', true));
+  USING (id_usuario_visitante::text = current_setting('app.current_user_id', true));
 
+DROP POLICY IF EXISTS pol_recorrido_institucion ON public.recorrido;
 CREATE POLICY pol_recorrido_institucion ON public.recorrido
-  FOR SELECT TO rol_institucion USING (true);
+  FOR SELECT TO rol_institucion, rol_guia USING (true);
 
 -- ============================================================================
 -- MÓDULO 3: USUARIOS, EXPERIENCIAS PROMOCIONALES, CREDENCIALES Y EVALUACIONES
@@ -92,14 +122,46 @@ GRANT SELECT ON public.evaluacion TO rol_comercio;
 -- Institución: supervisión y auditoría de usuarios, experiencias, credenciales y evaluaciones
 GRANT SELECT ON public.experiencia_promocional, public.credencial, public.evaluacion TO rol_institucion;
 
+-- Hitos que engloba cada experiencia: lectura para todos, gestión para comercio
+GRANT SELECT ON public.experiencia_engloba_hito TO rol_visitante, rol_guia, rol_institucion;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.experiencia_engloba_hito TO rol_comercio;
+
+-- Perfil público de guías y comercios (sin datos sensibles como la cuenta bancaria)
+GRANT SELECT (id_usuario, nombre, apellido, acreditacion_oficial, anios_trayectoria, tarifa_horaria, zona_asignada)
+      ON public.guia TO rol_visitante, rol_comercio;
+GRANT SELECT ON public.guia_idioma, public.guia_especialidad TO rol_visitante, rol_guia, rol_comercio;
+GRANT SELECT (id_usuario, razon_social, aforo, categoria_comercial, hora_apertura, hora_cierre)
+      ON public.comercio TO rol_visitante, rol_guia;
+
+-- Institución: consulta los perfiles; de usuario solo el id (nunca la contraseña)
+GRANT SELECT ON public.visitante, public.visitante_accesibilidad, public.guia, public.guia_idioma,
+                public.guia_especialidad, public.comercio, public.institucion, public.validador TO rol_institucion;
+GRANT SELECT (id_usuario) ON public.usuario TO rol_institucion;
+
 -- Row-Level Security (RLS) para credenciales y evaluaciones de visitantes
 ALTER TABLE public.credencial ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.evaluacion ENABLE ROW LEVEL SECURITY;
 
+-- El visitante ve y compra solo sus credenciales
+DROP POLICY IF EXISTS pol_credencial_visitante ON public.credencial;
 CREATE POLICY pol_credencial_visitante ON public.credencial
-  FOR SELECT TO rol_visitante
-  USING (id_visitante::text = current_setting('app.current_user_id', true));
+  FOR ALL TO rol_visitante
+  USING (id_usuario_visitante::text = current_setting('app.current_user_id', true));
 
+-- Guía, comercio e institución ven todas; guía y comercio las validan (UPDATE)
+DROP POLICY IF EXISTS pol_credencial_lectura ON public.credencial;
+CREATE POLICY pol_credencial_lectura ON public.credencial
+  FOR SELECT TO rol_guia, rol_comercio, rol_institucion USING (true);
+
+DROP POLICY IF EXISTS pol_credencial_validar ON public.credencial;
+CREATE POLICY pol_credencial_validar ON public.credencial
+  FOR UPDATE TO rol_guia, rol_comercio USING (true);
+
+DROP POLICY IF EXISTS pol_evaluacion_visitante ON public.evaluacion;
 CREATE POLICY pol_evaluacion_visitante ON public.evaluacion
   FOR ALL TO rol_visitante
-  USING (id_visitante::text = current_setting('app.current_user_id', true));
+  USING (id_usuario_visitante::text = current_setting('app.current_user_id', true));
+
+DROP POLICY IF EXISTS pol_evaluacion_lectura ON public.evaluacion;
+CREATE POLICY pol_evaluacion_lectura ON public.evaluacion
+  FOR SELECT TO rol_guia, rol_comercio, rol_institucion USING (true);
