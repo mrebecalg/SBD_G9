@@ -63,11 +63,14 @@ BEGIN
       AND c.estado = 'canjeado';
 
     SELECT
-        COUNT(*) FILTER (WHERE e.recorrido_verificado IS TRUE)::INTEGER,
-        COUNT(*) FILTER (
-            WHERE e.recorrido_verificado IS TRUE
-              AND NULLIF(BTRIM(e.opinion), '') IS NOT NULL
-              AND e.seguridad_percibida IS NOT NULL
+        COUNT(CASE WHEN e.recorrido_verificado IS TRUE THEN 1 END)::INTEGER,
+        COUNT(
+            CASE
+                WHEN e.recorrido_verificado IS TRUE
+                 AND NULLIF(BTRIM(e.opinion), '') IS NOT NULL
+                 AND e.seguridad_percibida IS NOT NULL
+                THEN 1
+            END
         )::INTEGER
     INTO v_evaluaciones_verificadas, v_evaluaciones_detalladas
     FROM evaluacion e

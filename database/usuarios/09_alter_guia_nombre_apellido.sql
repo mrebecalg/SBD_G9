@@ -15,6 +15,11 @@ UPDATE guia SET nombre = 'Hector',   apellido = 'Rondon'    WHERE id_usuario = '
 UPDATE guia SET nombre = 'Daniela',  apellido = 'Marcano'   WHERE id_usuario = 'RTN-1006LIC-06' AND (nombre IS NULL OR apellido IS NULL);
 UPDATE guia SET nombre = 'Federico', apellido = 'Kopp'      WHERE id_usuario = 'RTN-2001LIC-11' AND (nombre IS NULL OR apellido IS NULL);
 UPDATE guia SET nombre = 'Yelitza',  apellido = 'Pacheco'   WHERE id_usuario = 'RTN-2002LIC-12' AND (nombre IS NULL OR apellido IS NULL);
+UPDATE guia SET nombre = 'Rafael',   apellido = 'Quintero'  WHERE id_usuario = 'RTN-1007LIC-07' AND (nombre IS NULL OR apellido IS NULL);
+UPDATE guia SET nombre = 'Adriana',  apellido = 'Uzcategui' WHERE id_usuario = 'RTN-1008LIC-08' AND (nombre IS NULL OR apellido IS NULL);
+UPDATE guia SET nombre = 'Leonardo', apellido = 'Chirinos'  WHERE id_usuario = 'RTN-1009LIC-09' AND (nombre IS NULL OR apellido IS NULL);
+UPDATE guia SET nombre = 'Mariela',  apellido = 'Salazar'   WHERE id_usuario = 'RTN-1010LIC-10' AND (nombre IS NULL OR apellido IS NULL);
+UPDATE guia SET nombre = 'Gustavo',  apellido = 'Brito'     WHERE id_usuario = 'RTN-2003LIC-13' AND (nombre IS NULL OR apellido IS NULL);
 
 UPDATE guia SET nombre = 'Guia', apellido = 'Turistico' WHERE nombre IS NULL OR apellido IS NULL;
 

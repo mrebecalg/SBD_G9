@@ -42,9 +42,9 @@ CREATE TABLE visitante (
     CONSTRAINT ak_visitante_documento_identidad UNIQUE (documento_identidad),
     CONSTRAINT fk_visitante_usuario
         FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE,
-    CONSTRAINT chk_visitante_grupo_sanguineo
+    CONSTRAINT dom_visitante_grupo_sanguineo
         CHECK (grupo_sanguineo IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-')),
-    CONSTRAINT chk_visitante_id_documento
+    CONSTRAINT exp_visitante_r01
         CHECK (id_usuario = documento_identidad)
 );
 
@@ -70,9 +70,9 @@ CREATE TABLE institucion (
     CONSTRAINT ak_institucion_denominacion_oficial UNIQUE (denominacion_oficial),
     CONSTRAINT fk_institucion_usuario
         FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE,
-    CONSTRAINT chk_institucion_nivel_territorial
+    CONSTRAINT dom_institucion_nivel_territorial
         CHECK (nivel_territorial IN ('nacional', 'estadal', 'municipal')),
-    CONSTRAINT chk_institucion_id_rif
+    CONSTRAINT exp_institucion_r01
         CHECK (id_usuario = rif)
 );
 
@@ -88,13 +88,13 @@ CREATE TABLE guia (
     CONSTRAINT pk_guia PRIMARY KEY (id_usuario),
     CONSTRAINT fk_guia_validador
         FOREIGN KEY (id_usuario) REFERENCES validador (id_usuario) ON DELETE CASCADE,
-    CONSTRAINT uq_guia_rtn_licencia
+    CONSTRAINT ak_guia_rtn_licencia
         UNIQUE (rtn, licencia),
-    CONSTRAINT chk_guia_id_rtn_licencia
+    CONSTRAINT exp_guia_r01
         CHECK (id_usuario = rtn || licencia),
-    CONSTRAINT chk_guia_anios_trayectoria
+    CONSTRAINT dom_guia_anios_trayectoria
         CHECK (anios_trayectoria >= 0),
-    CONSTRAINT chk_guia_tarifa_horaria
+    CONSTRAINT dom_guia_tarifa_horaria
         CHECK (tarifa_horaria >= 0)
 );
 
@@ -132,12 +132,12 @@ CREATE TABLE comercio (
     CONSTRAINT ak_comercio_razon_social UNIQUE (razon_social),
     CONSTRAINT fk_comercio_validador
         FOREIGN KEY (id_usuario) REFERENCES validador (id_usuario) ON DELETE CASCADE,
-    CONSTRAINT chk_comercio_id_rif
+    CONSTRAINT exp_comercio_r01
         CHECK (id_usuario = rif),
-    CONSTRAINT chk_comercio_rif_formato
+    CONSTRAINT dom_comercio_rif
         CHECK (rif ~ '^J-?[0-9]{8}-?[0-9]$'),
-    CONSTRAINT chk_comercio_horario
+    CONSTRAINT exp_comercio_r02
         CHECK (hora_apertura < hora_cierre),
-    CONSTRAINT chk_comercio_aforo
+    CONSTRAINT dom_comercio_aforo
         CHECK (aforo > 0)
 );

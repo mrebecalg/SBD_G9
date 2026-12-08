@@ -53,10 +53,10 @@ def reportes_modulo3(
                 cur.execute(
                     f"""
                     SELECT
-                        COUNT(*) FILTER (WHERE c.estado = 'emitido')   AS credenciales_emitidas,
-                        COUNT(*) FILTER (WHERE c.estado = 'canjeado')  AS credenciales_canjeadas,
-                        COUNT(*) FILTER (WHERE c.estado = 'cancelado') AS credenciales_canceladas,
-                        COUNT(*) FILTER (WHERE c.estado = 'vencido')   AS credenciales_vencidas,
+                        COUNT(CASE WHEN c.estado = 'emitido' THEN 1 END)   AS credenciales_emitidas,
+                        COUNT(CASE WHEN c.estado = 'canjeado' THEN 1 END)  AS credenciales_canjeadas,
+                        COUNT(CASE WHEN c.estado = 'cancelado' THEN 1 END) AS credenciales_canceladas,
+                        COUNT(CASE WHEN c.estado = 'vencido' THEN 1 END)   AS credenciales_vencidas,
                         COUNT(*)                                       AS total_credenciales
                     FROM credencial c
                     WHERE {where_cred};
@@ -255,10 +255,10 @@ def reportes_modulo3(
                 f"""
                 SELECT
                     COUNT(*) AS total,
-                    COUNT(*) FILTER (WHERE c.estado = 'emitido')   AS emitido,
-                    COUNT(*) FILTER (WHERE c.estado = 'canjeado')  AS canjeado,
-                    COUNT(*) FILTER (WHERE c.estado = 'cancelado') AS cancelado,
-                    COUNT(*) FILTER (WHERE c.estado = 'vencido')   AS vencido
+                    COUNT(CASE WHEN c.estado = 'emitido' THEN 1 END)   AS emitido,
+                    COUNT(CASE WHEN c.estado = 'canjeado' THEN 1 END)  AS canjeado,
+                    COUNT(CASE WHEN c.estado = 'cancelado' THEN 1 END) AS cancelado,
+                    COUNT(CASE WHEN c.estado = 'vencido' THEN 1 END)   AS vencido
                 FROM credencial c
                 {where_cred_i};
                 """,

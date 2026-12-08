@@ -23,7 +23,7 @@ def _traducir_error_pg(exc: psycopg2.Error) -> HTTPException:
     constraint = getattr(diag, "constraint_name", None) or ""
 
     if isinstance(exc, psycopg2.errors.UniqueViolation):
-        if "usuario_pkey" in constraint:
+        if "pk_usuario" in constraint or "usuario_pkey" in constraint:
             return HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Ya existe un usuario registrado con ese identificador.",

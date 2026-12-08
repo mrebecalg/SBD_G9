@@ -24,24 +24,24 @@ CREATE TABLE experiencia_promocional (
     nombre_municipio_origen VARCHAR(80) NOT NULL,
     CONSTRAINT pk_experiencia_promocional
         PRIMARY KEY (id_expprom),
-    CONSTRAINT uq_exp_codigo_promocional
+    CONSTRAINT ak_experiencia_promocional_codigo_promocional
         UNIQUE (codigo_promocional),
-    CONSTRAINT uq_exp_titulo_activacion
+    CONSTRAINT ak_experiencia_promocional_titulo_activacion
         UNIQUE (titulo, fecha_activacion),
-    CONSTRAINT fk_exp_comercio
+    CONSTRAINT fk_experiencia_promocional_comercio
         FOREIGN KEY (id_usuario_comercio) REFERENCES comercio (id_usuario),
-    CONSTRAINT fk_exp_guia
+    CONSTRAINT fk_experiencia_promocional_guia
         FOREIGN KEY (id_usuario_guia) REFERENCES guia (id_usuario),
-    CONSTRAINT fk_exp_ruta
+    CONSTRAINT fk_experiencia_promocional_ruta
         FOREIGN KEY (nombre_ruta, nombre_estado_origen, nombre_municipio_origen)
         REFERENCES ruta (nombre, nombre_estado_origen, nombre_municipio_origen),
-    CONSTRAINT chk_exp_fechas
+    CONSTRAINT exp_experiencia_promocional_r01
         CHECK (fecha_activacion < fecha_vencimiento),
-    CONSTRAINT chk_exp_cupo_maximo
+    CONSTRAINT dom_experiencia_promocional_cupo_maximo
         CHECK (cupo_maximo >= 1),
-    CONSTRAINT chk_exp_precio_total
+    CONSTRAINT dom_experiencia_promocional_precio_total
         CHECK (precio_total >= 0),
-    CONSTRAINT chk_exp_porcentaje_descuento
+    CONSTRAINT dom_experiencia_promocional_porcentaje_descuento
         CHECK (porcentaje_descuento >= 0 AND porcentaje_descuento <= 100)
 );
 
@@ -51,9 +51,9 @@ CREATE TABLE experiencia_engloba_hito (
     id_hito INTEGER NOT NULL,
     CONSTRAINT pk_experiencia_engloba_hito
         PRIMARY KEY (id_expprom, id_hito),
-    CONSTRAINT fk_exp_hito_experiencia
+    CONSTRAINT fk_experiencia_engloba_hito_experiencia_promocional
         FOREIGN KEY (id_expprom) REFERENCES experiencia_promocional (id_expprom) ON DELETE CASCADE,
-    CONSTRAINT fk_exp_hito_hito_turistico
+    CONSTRAINT fk_experiencia_engloba_hito_hito_turistico
         FOREIGN KEY (id_hito) REFERENCES hito_turistico (id_hito)
 );
 
@@ -75,17 +75,17 @@ CREATE TABLE credencial (
         FOREIGN KEY (id_usuario_visitante) REFERENCES visitante (id_usuario),
     CONSTRAINT fk_credencial_validador
         FOREIGN KEY (id_usuario_validador) REFERENCES validador (id_usuario),
-    CONSTRAINT fk_credencial_hito
+    CONSTRAINT fk_credencial_hito_turistico
         FOREIGN KEY (id_hito) REFERENCES hito_turistico (id_hito),
-    CONSTRAINT chk_credencial_codigo_alfanum
+    CONSTRAINT dom_credencial_codigo
         CHECK (codigo ~ '^[A-Za-z0-9]+$'),
-    CONSTRAINT chk_credencial_estado
+    CONSTRAINT dom_credencial_estado
         CHECK (estado IN ('emitido', 'canjeado', 'cancelado', 'vencido')),
-    CONSTRAINT chk_credencial_beneficiarios_monto
+    CONSTRAINT exp_credencial_r01
         CHECK (numero_beneficiarios >= 1 AND monto >= 0),
-    CONSTRAINT chk_credencial_canje_validador_fecha
+    CONSTRAINT exp_credencial_r02
         CHECK ((id_usuario_validador IS NOT NULL) = (fecha_hora_canje IS NOT NULL)),
-    CONSTRAINT chk_credencial_estado_canjeado
+    CONSTRAINT exp_credencial_r03
         CHECK ((estado = 'canjeado') = (id_usuario_validador IS NOT NULL))
 );
 
@@ -109,13 +109,13 @@ CREATE TABLE evaluacion (
     CONSTRAINT fk_evaluacion_ruta
         FOREIGN KEY (nombre_ruta, nombre_estado_origen, nombre_municipio_origen)
         REFERENCES ruta (nombre, nombre_estado_origen, nombre_municipio_origen),
-    CONSTRAINT fk_evaluacion_hito
+    CONSTRAINT fk_evaluacion_hito_turistico
         FOREIGN KEY (id_hito) REFERENCES hito_turistico (id_hito),
-    CONSTRAINT chk_evaluacion_puntuaciones
+    CONSTRAINT exp_evaluacion_r01
         CHECK (calificacion BETWEEN 1 AND 5 AND seguridad_percibida BETWEEN 1 AND 5),
-    CONSTRAINT chk_evaluacion_fecha_emision
+    CONSTRAINT dom_evaluacion_fecha_emision
         CHECK (fecha_emision <= CURRENT_DATE),
-    CONSTRAINT chk_evaluacion_objetivo_xor
+    CONSTRAINT exp_evaluacion_r02
         CHECK (
             (nombre_ruta IS NOT NULL AND nombre_estado_origen IS NOT NULL AND nombre_municipio_origen IS NOT NULL AND id_hito IS NULL)
             OR

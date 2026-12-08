@@ -120,7 +120,18 @@ BEGIN
       AND ep.nombre_municipio_origen = p_municipio
       AND ep.fecha_activacion <= p_fecha
       AND ep.fecha_vencimiento >= p_fecha
-    GROUP BY ep.id_expprom, c.razon_social
+    GROUP BY
+        ep.id_expprom,
+        ep.titulo,
+        ep.descripcion,
+        ep.precio_total,
+        ep.porcentaje_descuento,
+        ep.cupo_maximo,
+        ep.fecha_activacion,
+        ep.fecha_vencimiento,
+        ep.codigo_promocional,
+        c.razon_social,
+        ep.id_usuario_guia
     ORDER BY ep.fecha_vencimiento, ep.id_expprom;
 END;
 $$;
