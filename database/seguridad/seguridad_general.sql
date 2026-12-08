@@ -102,6 +102,27 @@ GRANT SELECT ON public.dinamica_preferencia TO rol_institucion;
 GRANT INSERT ON public.ruta TO rol_visitante;
 GRANT INSERT, UPDATE, DELETE ON public.ruta_incluye, public.dinamica_preferencia TO rol_visitante;
 
+-- Funciones y procedimientos almacenados del Módulo 2 (Movilidad)
+GRANT EXECUTE ON FUNCTION
+    public.fn_semaforo_ruta(varchar, varchar, varchar),
+    public.fn_monitor_transbordo_seguro(),
+    public.fn_buscar_rutas_por_elemento(varchar),
+    public.fn_paradas_seguras_ruta(varchar, varchar, varchar),
+    public.fn_calcular_eta_ruta(varchar, varchar, varchar)
+  TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+
+GRANT EXECUTE ON PROCEDURE
+    public.sp_registrar_ruta_fija(varchar, integer, varchar, time, varchar, varchar),
+    public.sp_cerrar_via_por_mantenimiento(integer),
+    public.sp_verificar_incidencia(integer, varchar, varchar, varchar)
+  TO rol_institucion;
+
+GRANT EXECUTE ON PROCEDURE
+    public.sp_finalizar_recorrido(integer)
+  TO rol_visitante, rol_institucion;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+
 -- Row-Level Security (RLS) para rutas dinámicas y recorridos
 ALTER TABLE public.ruta_dinamica ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recorrido ENABLE ROW LEVEL SECURITY;
