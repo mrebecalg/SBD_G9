@@ -182,7 +182,7 @@ async function iniciar_sesion_boton() {
                   type="text"
                   :inputmode="vis_tipo === 'P-' ? 'text' : 'numeric'"
                   :maxlength="vis_tipo === 'P-' ? 12 : 9"
-                  :placeholder="vis_tipo === 'P-' ? 'COL773125' : '21456789'"
+                  :placeholder="vis_tipo === 'P-' ? 'ABC123456' : '12345678'"
                   required
                   @input="sanitizarVisDoc"
                 />
@@ -203,7 +203,7 @@ async function iniciar_sesion_boton() {
                     type="text"
                     inputmode="numeric"
                     maxlength="6"
-                    placeholder="1001"
+                    placeholder="0000"
                     required
                     @input="sanitizarGuiaRtn"
                   />
@@ -216,7 +216,7 @@ async function iniciar_sesion_boton() {
                     type="text"
                     inputmode="numeric"
                     maxlength="4"
-                    placeholder="01"
+                    placeholder="00"
                     required
                     @input="sanitizarGuiaLic"
                   />
@@ -237,7 +237,7 @@ async function iniciar_sesion_boton() {
                   type="text"
                   inputmode="numeric"
                   maxlength="8"
-                  placeholder="40258913"
+                  placeholder="12345678"
                   required
                   @input="sanitizarRifLogin(com_cuerpo, com_dv_ref)"
                 />
@@ -248,7 +248,7 @@ async function iniciar_sesion_boton() {
                   type="text"
                   inputmode="numeric"
                   maxlength="1"
-                  placeholder="4"
+                  placeholder="0"
                   class="rif-dv-input"
                   required
                   @input="sanitizarDvLogin(com_dv)"
@@ -269,7 +269,7 @@ async function iniciar_sesion_boton() {
                   type="text"
                   inputmode="numeric"
                   maxlength="8"
-                  placeholder="20001234"
+                  placeholder="20000000"
                   required
                   @input="sanitizarRifLogin(inst_cuerpo, inst_dv_ref)"
                 />
@@ -280,7 +280,7 @@ async function iniciar_sesion_boton() {
                   type="text"
                   inputmode="numeric"
                   maxlength="1"
-                  placeholder="5"
+                  placeholder="0"
                   class="rif-dv-input"
                   required
                   @input="sanitizarDvLogin(inst_dv)"

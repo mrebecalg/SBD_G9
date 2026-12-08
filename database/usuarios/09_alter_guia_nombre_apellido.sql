@@ -1,12 +1,12 @@
 -- Autor: María Rebeca López
--- Modulo: Usuarios (Alteracion de tabla guia: agregar nombre y apellido)
+-- Alteración de la tabla guia (nombre y apellido)
 
--- 1. Agregar columnas nombre y apellido si no existen
+-- Tabla: guia
 ALTER TABLE guia
     ADD COLUMN IF NOT EXISTS nombre VARCHAR(80),
     ADD COLUMN IF NOT EXISTS apellido VARCHAR(80);
 
--- 2. Poblar nombre y apellido de los guias existentes
+-- Actualización: guia
 UPDATE guia SET nombre = 'Rafael',   apellido = 'Contreras' WHERE id_usuario = 'RTN-1001LIC-01' AND (nombre IS NULL OR apellido IS NULL);
 UPDATE guia SET nombre = 'Valeria',  apellido = 'Briceno'   WHERE id_usuario = 'RTN-1002LIC-02' AND (nombre IS NULL OR apellido IS NULL);
 UPDATE guia SET nombre = 'Jose',     apellido = 'Uzcategui' WHERE id_usuario = 'RTN-1003LIC-03' AND (nombre IS NULL OR apellido IS NULL);
@@ -16,15 +16,14 @@ UPDATE guia SET nombre = 'Daniela',  apellido = 'Marcano'   WHERE id_usuario = '
 UPDATE guia SET nombre = 'Federico', apellido = 'Kopp'      WHERE id_usuario = 'RTN-2001LIC-11' AND (nombre IS NULL OR apellido IS NULL);
 UPDATE guia SET nombre = 'Yelitza',  apellido = 'Pacheco'   WHERE id_usuario = 'RTN-2002LIC-12' AND (nombre IS NULL OR apellido IS NULL);
 
--- Respaldo por si existiera algun otro guia sin nombre/apellido asignado
 UPDATE guia SET nombre = 'Guia', apellido = 'Turistico' WHERE nombre IS NULL OR apellido IS NULL;
 
--- 3. Aplicar restriccion NOT NULL
+-- Tabla: guia
 ALTER TABLE guia
     ALTER COLUMN nombre SET NOT NULL,
     ALTER COLUMN apellido SET NOT NULL;
 
--- 4. Actualizar procedimiento sp_registrar_guia (eliminando firma anterior para evitar sobrecargas)
+-- Procedimiento: sp_registrar_guia
 DROP PROCEDURE IF EXISTS sp_registrar_guia(
     VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER, NUMERIC, VARCHAR, TEXT[], TEXT[]
 );

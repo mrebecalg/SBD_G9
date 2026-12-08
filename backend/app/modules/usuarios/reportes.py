@@ -5,7 +5,7 @@ import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import require_roles
 from app.modules.usuarios.service import _serializar_fila, _traducir_error_pg
 
 router = APIRouter(prefix="/api/reportes", tags=["Reportes"])
@@ -27,7 +27,7 @@ def _filtro_rango_fecha(col: str, fecha_inicio: Optional[date], fecha_fin: Optio
 def reportes_modulo3(
     fecha_inicio: Optional[date] = Query(default=None),
     fecha_fin: Optional[date] = Query(default=None),
-    current_user: Dict[str, str] = Depends(get_current_user),
+    current_user: Dict[str, str] = Depends(require_roles(["guia", "comercio", "institucion"])),
     conn=Depends(get_db),
 ):
     if fecha_inicio and fecha_fin and fecha_inicio > fecha_fin:
@@ -158,23 +158,7 @@ def reportes_modulo3(
                         ep.fecha_activacion,
                         ep.fecha_vencimiento,
                         (ep.fecha_activacion <= %s AND ep.fecha_vencimiento >= %s) AS vigente_hoy,
-                        GREATEST(
-                            0,
-                            ep.cupo_maximo - COALESCE(
-                                (
-                                    SELECT SUM(cr.numero_beneficiarios)
-                                    FROM credencial cr
-                                    WHERE cr.fecha_visita = %s
-                                      AND cr.estado IN ('emitido', 'canjeado')
-                                      AND cr.id_hito IN (
-                                          SELECT eh.id_hito
-                                          FROM experiencia_engloba_hito eh
-                                          WHERE eh.id_expprom = ep.id_expprom
-                                      )
-                                ),
-                                0
-                            )
-                        ) AS cupos_disponibles_hoy
+                        fn_cupos_disponibles_hoy(ep.id_expprom, %s) AS cupos_disponibles_hoy
                     FROM experiencia_promocional ep
                     WHERE {where_exp}
                     ORDER BY ep.fecha_vencimiento ASC, ep.id_expprom ASC;
@@ -237,17 +221,23 @@ def reportes_modulo3(
             # ================================================================
             # INSTITUCION (AUDITORIA GLOBAL)
             # ================================================================
-            cur.execute(
-                """
-                SELECT
-                    (SELECT COUNT(*) FROM usuario)     AS total_usuarios,
-                    (SELECT COUNT(*) FROM visitante)   AS total_visitantes,
-                    (SELECT COUNT(*) FROM guia)        AS total_guias,
-                    (SELECT COUNT(*) FROM comercio)    AS total_comercios,
-                    (SELECT COUNT(*) FROM institucion) AS total_instituciones;
-                """
-            )
-            kpi_usuarios = _serializar_fila(dict(cur.fetchone()))
+            cur.execute("SELECT COUNT(*) AS total FROM usuario;")
+            total_usuarios = int(cur.fetchone()["total"])
+            cur.execute("SELECT COUNT(*) AS total FROM visitante;")
+            total_visitantes = int(cur.fetchone()["total"])
+            cur.execute("SELECT COUNT(*) AS total FROM guia;")
+            total_guias = int(cur.fetchone()["total"])
+            cur.execute("SELECT COUNT(*) AS total FROM comercio;")
+            total_comercios = int(cur.fetchone()["total"])
+            cur.execute("SELECT COUNT(*) AS total FROM institucion;")
+            total_instituciones = int(cur.fetchone()["total"])
+            kpi_usuarios = {
+                "total_usuarios": total_usuarios,
+                "total_visitantes": total_visitantes,
+                "total_guias": total_guias,
+                "total_comercios": total_comercios,
+                "total_instituciones": total_instituciones,
+            }
 
             cur.execute(
                 """
@@ -338,23 +328,7 @@ def reportes_modulo3(
                     ep.nombre_ruta,
                     fn_precio_neto_experiencia(ep.id_expprom) AS precio_neto,
                     ep.cupo_maximo,
-                    GREATEST(
-                        0,
-                        ep.cupo_maximo - COALESCE(
-                            (
-                                SELECT SUM(cr.numero_beneficiarios)
-                                FROM credencial cr
-                                WHERE cr.fecha_visita = %s
-                                  AND cr.estado IN ('emitido', 'canjeado')
-                                  AND cr.id_hito IN (
-                                      SELECT eh.id_hito
-                                      FROM experiencia_engloba_hito eh
-                                      WHERE eh.id_expprom = ep.id_expprom
-                                  )
-                            ),
-                            0
-                        )
-                    ) AS cupos_disponibles_hoy,
+                    fn_cupos_disponibles_hoy(ep.id_expprom, %s) AS cupos_disponibles_hoy,
                     ep.fecha_vencimiento
                 FROM experiencia_promocional ep
                 JOIN comercio c ON c.id_usuario = ep.id_usuario_comercio

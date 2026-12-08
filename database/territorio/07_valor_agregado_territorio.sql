@@ -2,19 +2,9 @@
 -- Modulo: Territorio
 -- Script 07: Funcionalidad de valor agregado
 
---   "Buscador rápido de hitos 'Abiertos ahora' y eventos culturales del día"
---
---   fn_hitos_abiertos_ahora ... hitos 'disponible' que en este momento están
---                               dentro de su horario de visita o son de
---                               libre acceso
---   fn_eventos_del_dia ........ eventos que ocurren en una fecha (hoy por
---                               defecto)
 
 -- =====================================================================
 -- Hitos abiertos en un momento dado (ahora, por defecto)
--- Uso: SELECT * FROM fn_hitos_abiertos_ahora('Distrito Capital', 'Libertador', 'Catedral');
---      SELECT * FROM fn_hitos_abiertos_ahora(NULL, NULL, NULL);          -- todo el país
---      SELECT * FROM fn_hitos_abiertos_ahora(NULL, NULL, NULL, '2026-12-06 08:00');
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_hitos_abiertos_ahora(
     p_estado VARCHAR,
@@ -61,9 +51,6 @@ $$;
 
 -- =====================================================================
 -- Eventos culturales que ocurren en una fecha (hoy, por defecto)
--- Uso: SELECT * FROM fn_eventos_del_dia('Distrito Capital', 'Libertador', NULL);
---      SELECT * FROM fn_eventos_del_dia(NULL, NULL, NULL, '2026-12-24');
--- No muestra eventos de hitos cerrados permanentemente.
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_eventos_del_dia(
     p_estado VARCHAR,

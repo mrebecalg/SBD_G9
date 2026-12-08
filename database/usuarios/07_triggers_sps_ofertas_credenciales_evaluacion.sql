@@ -1,7 +1,6 @@
 -- Autor: María Rebeca López
--- Modulo: Ofertas Promocionales, Credenciales y Evaluaciones (Triggers y Procedimientos Almacenados)
+-- Triggers y procedimientos almacenados de ofertas, credenciales y evaluaciones
 
--- Limpieza previa para re-ejecucion
 DROP TRIGGER IF EXISTS trg_exp_min_hitos_experiencia ON experiencia_promocional;
 DROP TRIGGER IF EXISTS trg_exp_min_hitos_enlace ON experiencia_engloba_hito;
 DROP TRIGGER IF EXISTS trg_exp_hito_en_ruta ON experiencia_engloba_hito;
@@ -12,7 +11,7 @@ DROP TRIGGER IF EXISTS trg_credencial_reglas ON credencial;
 DROP PROCEDURE IF EXISTS sp_crear_experiencia_promocional;
 DROP PROCEDURE IF EXISTS sp_canjear_credencial;
 
--- 1. Hitos minimos y pertenencia a la ruta en Experiencia Promocional (RER-26 y RE-06)
+-- Función: fn_chk_exp_min_hitos
 CREATE OR REPLACE FUNCTION fn_chk_exp_min_hitos()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -54,6 +53,7 @@ CREATE CONSTRAINT TRIGGER trg_exp_min_hitos_enlace
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_exp_min_hitos();
 
+-- Función: fn_chk_exp_hito_en_ruta
 CREATE OR REPLACE FUNCTION fn_chk_exp_hito_en_ruta()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -89,6 +89,7 @@ CREATE TRIGGER trg_exp_hito_en_ruta
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_exp_hito_en_ruta();
 
+-- Función: fn_chk_exp_cambio_ruta
 CREATE OR REPLACE FUNCTION fn_chk_exp_cambio_ruta()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -124,7 +125,7 @@ CREATE TRIGGER trg_exp_cambio_ruta
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_exp_cambio_ruta();
 
--- 2. Evaluacion solo tras recorrido verificado (RE-31)
+-- Función: fn_chk_evaluacion_recorrido
 CREATE OR REPLACE FUNCTION fn_chk_evaluacion_recorrido()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -179,7 +180,7 @@ CREATE TRIGGER trg_evaluacion_recorrido
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_evaluacion_recorrido();
 
--- 3. Horarios, ciclo de vida y canje unico de Credencial (RER-28 y RE-41)
+-- Función: fn_chk_credencial_reglas
 CREATE OR REPLACE FUNCTION fn_chk_credencial_reglas()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -246,7 +247,7 @@ CREATE TRIGGER trg_credencial_reglas
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_credencial_reglas();
 
--- 4. Procedimientos Almacenados transaccionales
+-- Procedimiento: sp_crear_experiencia_promocional
 CREATE OR REPLACE PROCEDURE sp_crear_experiencia_promocional(
     p_titulo VARCHAR(150),
     p_descripcion TEXT,
@@ -296,6 +297,7 @@ BEGIN
 END;
 $$;
 
+-- Procedimiento: sp_canjear_credencial
 CREATE OR REPLACE PROCEDURE sp_canjear_credencial(
     p_codigo VARCHAR(40),
     p_id_validador VARCHAR(100),

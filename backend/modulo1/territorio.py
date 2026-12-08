@@ -61,9 +61,11 @@ def _escribir(conn, sentencias: list[tuple[str, tuple]], no_encontrado: str):
 @router.get("/estados")
 def listar_estados(conn=Depends(get_conn)):
     return conn.execute(
-        """SELECT e.nombre_estado,
-                  (SELECT count(*) FROM municipio m WHERE m.nombre_estado = e.nombre_estado) AS municipios
-             FROM estado e ORDER BY e.nombre_estado"""
+        """SELECT e.nombre_estado, count(m.nombre_municipio) AS municipios
+             FROM estado e
+             LEFT JOIN municipio m ON m.nombre_estado = e.nombre_estado
+            GROUP BY e.nombre_estado
+            ORDER BY e.nombre_estado"""
     ).fetchall()
 
 

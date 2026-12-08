@@ -17,7 +17,7 @@ DROP TABLE IF EXISTS estado CASCADE;
 CREATE TABLE estado (
     nombre_estado     VARCHAR(60) NOT NULL,
     CONSTRAINT pk_estado PRIMARY KEY (nombre_estado),
-    CONSTRAINT ck_estado_nombre_no_vacio CHECK (btrim(nombre_estado) <> '')
+    CONSTRAINT dom_estado_nombre_estado CHECK (btrim(nombre_estado) <> '')
 );
 
 -- TABLA MUNICIPIO
@@ -28,7 +28,7 @@ CREATE TABLE municipio (
     CONSTRAINT fk_municipio_estado FOREIGN KEY (nombre_estado)
         REFERENCES estado (nombre_estado)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    CONSTRAINT ck_municipio_nombre_no_vacio CHECK (btrim(nombre_municipio) <> '')
+    CONSTRAINT dom_municipio_nombre_municipio CHECK (btrim(nombre_municipio) <> '')
 );
 
 -- TABLA PARROQUIA
@@ -40,7 +40,7 @@ CREATE TABLE parroquia (
     CONSTRAINT fk_parroquia_municipio FOREIGN KEY (nombre_estado, nombre_municipio)
         REFERENCES municipio (nombre_estado, nombre_municipio)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    CONSTRAINT ck_parroquia_nombre_no_vacio CHECK (btrim(nombre_parroquia) <> '')
+    CONSTRAINT dom_parroquia_nombre_parroquia CHECK (btrim(nombre_parroquia) <> '')
 );
 
 -- TABLA CATEGORIA_HITO
@@ -48,7 +48,7 @@ CREATE TABLE categoria_hito (
     nombre_categoria  VARCHAR(60) NOT NULL,
     descripcion       TEXT,
     CONSTRAINT pk_categoria_hito PRIMARY KEY (nombre_categoria),
-    CONSTRAINT ck_categoria_nombre_no_vacio CHECK (btrim(nombre_categoria) <> '')
+    CONSTRAINT dom_categoria_hito_nombre_categoria CHECK (btrim(nombre_categoria) <> '')
 );
 
 -- TABLA HITO_TURISTICO
@@ -67,23 +67,23 @@ CREATE TABLE hito_turistico (
     nombre_parroquia  VARCHAR(80)  NOT NULL,
 
     CONSTRAINT pk_hito_turistico PRIMARY KEY (id_hito),
-    CONSTRAINT fk_hito_parroquia FOREIGN KEY (nombre_estado, nombre_municipio, nombre_parroquia)
+    CONSTRAINT fk_hito_turistico_parroquia FOREIGN KEY (nombre_estado, nombre_municipio, nombre_parroquia)
         REFERENCES parroquia (nombre_estado, nombre_municipio, nombre_parroquia)
         ON UPDATE CASCADE ON DELETE RESTRICT,
 
     -- RE-02: ningún hito repite su nombre dentro de la misma parroquia
-    CONSTRAINT uq_hito_nombre_parroquia
+    CONSTRAINT ak_hito_turistico
         UNIQUE (nombre, nombre_estado, nombre_municipio, nombre_parroquia),
 
-    CONSTRAINT ck_hito_nombre_no_vacio CHECK (btrim(nombre) <> ''),
+    CONSTRAINT dom_hito_turistico_nombre CHECK (btrim(nombre) <> ''),
 
     -- RE-01: dominio del estado operativo
-    CONSTRAINT ck_hito_estado CHECK (estado IN
+    CONSTRAINT dom_hito_turistico_estado CHECK (estado IN
         ('disponible', 'en restauración', 'clausurado temporalmente', 'cerrado permanentemente')),
 
     -- RE-04: horario obligatorio si no es de libre acceso (y apertura < cierre);
     --        sin horario si es de libre acceso. Supuesto: no cruza medianoche.
-    CONSTRAINT ck_hito_horario CHECK (
+    CONSTRAINT exp_hito_turistico_r_04 CHECK (
         (libre_acceso AND hora_apertura IS NULL AND hora_cierre IS NULL)
         OR
         (NOT libre_acceso AND hora_apertura IS NOT NULL AND hora_cierre IS NOT NULL
@@ -91,9 +91,9 @@ CREATE TABLE hito_turistico (
     ),
 
     -- RE-03 + RER-06: coordenadas dentro de Venezuela y elevación <= 5000 m
-    CONSTRAINT ck_hito_latitud  CHECK (latitud  BETWEEN 0.5   AND 16),
-    CONSTRAINT ck_hito_longitud CHECK (longitud BETWEEN -73.5 AND -59.5),
-    CONSTRAINT ck_hito_elevacion CHECK (elevacion <= 5000)
+    CONSTRAINT dom_hito_turistico_latitud  CHECK (latitud  BETWEEN 0.5   AND 16),
+    CONSTRAINT dom_hito_turistico_longitud CHECK (longitud BETWEEN -73.5 AND -59.5),
+    CONSTRAINT dom_hito_turistico_elevacion CHECK (elevacion <= 5000)
 );
 
 -- Relación N:M Hito–Categoría (corrección C1 de la Entrega 1)
@@ -102,9 +102,9 @@ CREATE TABLE hito_categoria (
     id_hito           INTEGER     NOT NULL,
     nombre_categoria  VARCHAR(60) NOT NULL,
     CONSTRAINT pk_hito_categoria PRIMARY KEY (id_hito, nombre_categoria),
-    CONSTRAINT fk_hc_hito FOREIGN KEY (id_hito)
+    CONSTRAINT fk_hito_categoria_hito_turistico FOREIGN KEY (id_hito)
         REFERENCES hito_turistico (id_hito) ON DELETE CASCADE,
-    CONSTRAINT fk_hc_categoria FOREIGN KEY (nombre_categoria)
+    CONSTRAINT fk_hito_categoria_categoria_hito FOREIGN KEY (nombre_categoria)
         REFERENCES categoria_hito (nombre_categoria)
         ON UPDATE CASCADE ON DELETE RESTRICT
 );
@@ -119,12 +119,12 @@ CREATE TABLE evento (
     fecha_inicio      DATE         NOT NULL,
     fecha_fin         DATE         NOT NULL,
     CONSTRAINT pk_evento PRIMARY KEY (id_evento),
-    CONSTRAINT fk_evento_hito FOREIGN KEY (id_hito)
+    CONSTRAINT fk_evento_hito_turistico FOREIGN KEY (id_hito)
         REFERENCES hito_turistico (id_hito) ON DELETE CASCADE,
-    CONSTRAINT uq_evento_hito_nombre_inicio UNIQUE (id_hito, nombre_evento, fecha_inicio),
-    CONSTRAINT ck_evento_nombre_no_vacio CHECK (btrim(nombre_evento) <> ''),
+    CONSTRAINT ak_evento UNIQUE (id_hito, nombre_evento, fecha_inicio),
+    CONSTRAINT dom_evento_nombre_evento CHECK (btrim(nombre_evento) <> ''),
     -- RE-05
-    CONSTRAINT ck_evento_fechas CHECK (fecha_inicio <= fecha_fin)
+    CONSTRAINT exp_evento_r_05 CHECK (fecha_inicio <= fecha_fin)
 );
 
 -- TABLA PUNTO_ANCLAJE
@@ -141,19 +141,19 @@ CREATE TABLE punto_anclaje (
     escala            NUMERIC(6,3) NOT NULL DEFAULT 1,
     id_hito           INTEGER      NOT NULL,
     CONSTRAINT pk_punto_anclaje PRIMARY KEY (id_anclaje),
-    CONSTRAINT fk_anclaje_hito FOREIGN KEY (id_hito)
+    CONSTRAINT fk_punto_anclaje_hito_turistico FOREIGN KEY (id_hito)
         REFERENCES hito_turistico (id_hito) ON DELETE CASCADE,
     -- RER-02
-    CONSTRAINT uq_anclaje_hito_recurso UNIQUE (id_hito, id_recurso_3d),
+    CONSTRAINT ak_punto_anclaje UNIQUE (id_hito, id_recurso_3d),
     -- RE-03
-    CONSTRAINT ck_anclaje_latitud  CHECK (latitud  BETWEEN -90  AND 90),
-    CONSTRAINT ck_anclaje_longitud CHECK (longitud BETWEEN -180 AND 180),
+    CONSTRAINT dom_punto_anclaje_latitud  CHECK (latitud  BETWEEN -90  AND 90),
+    CONSTRAINT dom_punto_anclaje_longitud CHECK (longitud BETWEEN -180 AND 180),
     -- RER-04
-    CONSTRAINT ck_anclaje_altitud  CHECK (altitud_suelo >= 0),
+    CONSTRAINT dom_punto_anclaje_altitud_suelo CHECK (altitud_suelo >= 0),
     -- RE-07
-    CONSTRAINT ck_anclaje_azimut      CHECK (azimut   >= 0 AND azimut   < 360),
-    CONSTRAINT ck_anclaje_rotacion    CHECK (rotacion >= 0 AND rotacion < 360),
-    CONSTRAINT ck_anclaje_inclinacion CHECK (inclinacion BETWEEN -90 AND 90),
-    CONSTRAINT ck_anclaje_radio       CHECK (radio_activacion > 0),
-    CONSTRAINT ck_anclaje_escala      CHECK (escala > 0)
+    CONSTRAINT dom_punto_anclaje_azimut      CHECK (azimut   >= 0 AND azimut   < 360),
+    CONSTRAINT dom_punto_anclaje_rotacion    CHECK (rotacion >= 0 AND rotacion < 360),
+    CONSTRAINT dom_punto_anclaje_inclinacion CHECK (inclinacion BETWEEN -90 AND 90),
+    CONSTRAINT dom_punto_anclaje_radio_activacion CHECK (radio_activacion > 0),
+    CONSTRAINT dom_punto_anclaje_escala      CHECK (escala > 0)
 );

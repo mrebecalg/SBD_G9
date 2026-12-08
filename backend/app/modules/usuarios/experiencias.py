@@ -160,22 +160,7 @@ def opciones_formulario_experiencia(
                         r.nombre_estado_origen AS estado,
                         r.nombre_municipio_origen AS municipio,
                         r.duracion_estimada,
-                        BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona,
-                        COALESCE(
-                            ARRAY(
-                                SELECT ri.id_hito
-                                FROM ruta_incluye ri
-                                JOIN hito_turistico h ON h.id_hito = ri.id_hito
-                                WHERE ri.nombre_ruta = r.nombre
-                                  AND ri.nombre_estado_origen = r.nombre_estado_origen
-                                  AND ri.nombre_municipio_origen = r.nombre_municipio_origen
-                                  AND ri.id_hito IS NOT NULL
-                                  AND h.nombre_estado = r.nombre_estado_origen
-                                  AND h.nombre_municipio = r.nombre_municipio_origen
-                                ORDER BY ri.orden
-                            ),
-                            ARRAY[]::INTEGER[]
-                        ) AS hitos_ids
+                        BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona
                     FROM ruta r
                     WHERE BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) = %s
                     ORDER BY r.nombre;
@@ -211,22 +196,7 @@ def opciones_formulario_experiencia(
                             r.nombre_estado_origen AS estado,
                             r.nombre_municipio_origen AS municipio,
                             r.duracion_estimada,
-                            BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona,
-                            COALESCE(
-                                ARRAY(
-                                    SELECT ri.id_hito
-                                    FROM ruta_incluye ri
-                                    JOIN hito_turistico h ON h.id_hito = ri.id_hito
-                                    WHERE ri.nombre_ruta = r.nombre
-                                      AND ri.nombre_estado_origen = r.nombre_estado_origen
-                                      AND ri.nombre_municipio_origen = r.nombre_municipio_origen
-                                      AND ri.id_hito IS NOT NULL
-                                      AND h.nombre_estado = r.nombre_estado_origen
-                                      AND h.nombre_municipio = r.nombre_municipio_origen
-                                    ORDER BY ri.orden
-                                ),
-                                ARRAY[]::INTEGER[]
-                            ) AS hitos_ids
+                            BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona
                         FROM ruta r
                         WHERE BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) = ANY(%s)
                         ORDER BY r.nombre;
@@ -242,22 +212,7 @@ def opciones_formulario_experiencia(
                             r.nombre_estado_origen AS estado,
                             r.nombre_municipio_origen AS municipio,
                             r.duracion_estimada,
-                            BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona,
-                            COALESCE(
-                                ARRAY(
-                                    SELECT ri.id_hito
-                                    FROM ruta_incluye ri
-                                    JOIN hito_turistico h ON h.id_hito = ri.id_hito
-                                    WHERE ri.nombre_ruta = r.nombre
-                                      AND ri.nombre_estado_origen = r.nombre_estado_origen
-                                      AND ri.nombre_municipio_origen = r.nombre_municipio_origen
-                                      AND ri.id_hito IS NOT NULL
-                                      AND h.nombre_estado = r.nombre_estado_origen
-                                      AND h.nombre_municipio = r.nombre_municipio_origen
-                                    ORDER BY ri.orden
-                                ),
-                                ARRAY[]::INTEGER[]
-                            ) AS hitos_ids
+                            BTRIM(r.nombre_municipio_origen || ', ' || r.nombre_estado_origen) AS zona
                         FROM ruta r
                         ORDER BY r.nombre;
                         """
@@ -280,6 +235,28 @@ def opciones_formulario_experiencia(
                 else:
                     guias = []
                 comercios = []
+
+            if rutas:
+                nombres_rutas = sorted({r["nombre_ruta"] for r in rutas})
+                cur.execute(
+                    """
+                    SELECT ri.nombre_ruta, ri.nombre_estado_origen, ri.nombre_municipio_origen, ri.id_hito
+                    FROM ruta_incluye ri
+                    JOIN hito_turistico h ON h.id_hito = ri.id_hito
+                    WHERE ri.nombre_ruta = ANY(%s)
+                      AND ri.id_hito IS NOT NULL
+                      AND h.nombre_estado = ri.nombre_estado_origen
+                      AND h.nombre_municipio = ri.nombre_municipio_origen
+                    ORDER BY ri.orden;
+                    """,
+                    (nombres_rutas,),
+                )
+                hitos_ruta_map: Dict[tuple, List[int]] = {}
+                for row in cur.fetchall():
+                    clave = (row["nombre_ruta"], row["nombre_estado_origen"], row["nombre_municipio_origen"])
+                    hitos_ruta_map.setdefault(clave, []).append(row["id_hito"])
+                for r in rutas:
+                    r["hitos_ids"] = hitos_ruta_map.get((r["nombre_ruta"], r["estado"], r["municipio"]), [])
 
             hitos_ids_unicos = sorted({hid for r in rutas for hid in (r.get("hitos_ids") or [])})
             if hitos_ids_unicos:
@@ -399,35 +376,7 @@ def listar_experiencias(
                     ep.nombre_estado_origen,
                     ep.nombre_municipio_origen,
                     r.duracion_estimada,
-                    GREATEST(
-                        0,
-                        ep.cupo_maximo - COALESCE(
-                            (
-                                SELECT SUM(cr.numero_beneficiarios)
-                                FROM credencial cr
-                                WHERE cr.fecha_visita = %s
-                                  AND cr.estado IN ('emitido', 'canjeado')
-                                  AND cr.id_hito IN (
-                                      SELECT eh2.id_hito
-                                      FROM experiencia_engloba_hito eh2
-                                      WHERE eh2.id_expprom = ep.id_expprom
-                                  )
-                            ),
-                            0
-                        )
-                    ) AS cupos_disponibles_hoy,
-                    COALESCE(
-                        (
-                            SELECT json_agg(
-                                json_build_object('id_hito', h.id_hito, 'nombre', h.nombre)
-                                ORDER BY h.nombre
-                            )
-                            FROM experiencia_engloba_hito eh
-                            JOIN hito_turistico h ON h.id_hito = eh.id_hito
-                            WHERE eh.id_expprom = ep.id_expprom
-                        ),
-                        '[]'::json
-                    ) AS hitos
+                    fn_cupos_disponibles_hoy(ep.id_expprom, %s) AS cupos_disponibles_hoy
                 FROM experiencia_promocional ep
                 JOIN comercio c ON c.id_usuario = ep.id_usuario_comercio
                 JOIN guia g ON g.id_usuario = ep.id_usuario_guia
@@ -442,10 +391,32 @@ def listar_experiencias(
                 tuple([fecha_ref] + params_where + [page_size, offset]),
             )
             filas = cur.fetchall()
+
+            hitos_por_exp: Dict[int, List[Dict[str, Any]]] = {}
+            exp_ids = [f["id_expprom"] for f in filas]
+            if exp_ids:
+                cur.execute(
+                    """
+                    SELECT eh.id_expprom, h.id_hito, h.nombre
+                    FROM experiencia_engloba_hito eh
+                    JOIN hito_turistico h ON h.id_hito = eh.id_hito
+                    WHERE eh.id_expprom = ANY(%s)
+                    ORDER BY h.nombre;
+                    """,
+                    (exp_ids,),
+                )
+                for row in cur.fetchall():
+                    hitos_por_exp.setdefault(row["id_expprom"], []).append(
+                        {"id_hito": row["id_hito"], "nombre": row["nombre"]}
+                    )
     except psycopg2.Error as exc:
         raise _traducir_error_pg(exc)
 
-    items = [_serializar_fila(dict(f)) for f in filas]
+    items = []
+    for f in filas:
+        item = _serializar_fila(dict(f))
+        item["hitos"] = hitos_por_exp.get(item["id_expprom"], [])
+        items.append(item)
     return {
         "items": items,
         "total": total,
@@ -525,19 +496,7 @@ def comercios_en_ruta(
                     ep.nombre_estado_origen,
                     ep.nombre_municipio_origen,
                     (rf.nombre_ruta IS NOT NULL) AS es_ruta_fija,
-                    r.duracion_estimada AS tiempo_estimado_minutos,
-                    COALESCE(
-                        (
-                            SELECT json_agg(
-                                json_build_object('id_hito', h.id_hito, 'nombre', h.nombre)
-                                ORDER BY h.nombre
-                            )
-                            FROM experiencia_engloba_hito eh
-                            JOIN hito_turistico h ON h.id_hito = eh.id_hito
-                            WHERE eh.id_expprom = ep.id_expprom
-                        ),
-                        '[]'::json
-                    ) AS hitos_asociados
+                    r.duracion_estimada AS tiempo_estimado_minutos
                 FROM experiencia_promocional ep
                 JOIN comercio c ON c.id_usuario = ep.id_usuario_comercio
                 JOIN ruta r
@@ -554,10 +513,33 @@ def comercios_en_ruta(
                 tuple(params),
             )
             filas = cur.fetchall()
+
+            hitos_por_exp: Dict[int, List[Dict[str, Any]]] = {}
+            exp_ids = [f["id_expprom"] for f in filas]
+            if exp_ids:
+                cur.execute(
+                    """
+                    SELECT eh.id_expprom, h.id_hito, h.nombre
+                    FROM experiencia_engloba_hito eh
+                    JOIN hito_turistico h ON h.id_hito = eh.id_hito
+                    WHERE eh.id_expprom = ANY(%s)
+                    ORDER BY h.nombre;
+                    """,
+                    (exp_ids,),
+                )
+                for row in cur.fetchall():
+                    hitos_por_exp.setdefault(row["id_expprom"], []).append(
+                        {"id_hito": row["id_hito"], "nombre": row["nombre"]}
+                    )
     except psycopg2.Error as exc:
         raise _traducir_error_pg(exc)
 
-    return {"items": [_serializar_fila(dict(f)) for f in filas]}
+    items = []
+    for f in filas:
+        item = _serializar_fila(dict(f))
+        item["hitos_asociados"] = hitos_por_exp.get(item["id_expprom"], [])
+        items.append(item)
+    return {"items": items}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

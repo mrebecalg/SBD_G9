@@ -1,8 +1,9 @@
 -- Autor: María Rebeca López
--- Modulo: Usuarios (Normalizacion de guia.zona_asignada al catalogo Municipio, Estado)
+-- Normalización de zonas asignadas de guías
 
 BEGIN;
 
+-- Actualización: guia
 UPDATE guia SET zona_asignada = 'Libertador, Distrito Capital'   WHERE id_usuario = 'RTN-1001LIC-01';
 UPDATE guia SET zona_asignada = 'Chacao, Miranda'                WHERE id_usuario = 'RTN-1002LIC-02';
 UPDATE guia SET zona_asignada = 'Libertador, Mérida'             WHERE id_usuario = 'RTN-1003LIC-03';

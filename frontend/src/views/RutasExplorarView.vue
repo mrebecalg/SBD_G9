@@ -1,11 +1,14 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import {
   obtener_rutas_fijas,
   obtener_rutas_dinamicas,
+  obtener_paradas,
   buscar_rutas_por_elemento
 } from '../services/modulo2_api.js'
+import { obtener_todos_los_hitos } from '../services/modulo1_api.js'
 
 const props = defineProps({
   rol_actual: { type: String, default: 'Visitante' },
@@ -19,6 +22,19 @@ const estado_ruta_filtro = ref('Todos')
 const municipio_ruta_filtro = ref('Todos')
 const elemento_busqueda = ref('')
 const resultado_busqueda_elemento = ref(null)
+// Hitos y paradas existentes, para elegir de la lista en vez de escribir
+const opciones_elemento = ref([])
+
+async function cargar_opciones_elemento() {
+  const [hitos, paradas] = await Promise.all([
+    obtener_todos_los_hitos().catch(() => []),
+    obtener_paradas().catch(() => [])
+  ])
+  opciones_elemento.value = [
+    ...hitos.map((h) => ({ valor: h.nombre, etiqueta: h.nombre, detalle: `Hito · ${h.nombre_estado || ''}` })),
+    ...paradas.map((p) => ({ valor: p.nombre, etiqueta: p.nombre, detalle: `Parada · ${p.nombre_via || p.modalidad || ''}` }))
+  ].sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'))
+}
 
 const catalogo_rutas_fijas = ref([])
 const catalogo_rutas_dinamicas = ref([])
@@ -88,7 +104,10 @@ const rutas_combinadas_filtradas = computed(() => {
   return todas
 })
 
-onMounted(cargar_datos_rutas)
+onMounted(() => {
+  cargar_datos_rutas()
+  cargar_opciones_elemento()
+})
 </script>
 
 <template>
@@ -156,12 +175,13 @@ onMounted(cargar_datos_rutas)
       <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid #eadfcb;">
         <label style="font-size: 12px; font-weight: 700; color: #5c4632;">🔍 ¿En qué rutas (fijas o dinámicas) está incluido un hito o parada?</label>
         <div class="row" style="gap: 8px; margin-top: 6px;">
-          <input
+          <SelectorLista
             v-model="elemento_busqueda"
-            type="text"
-            placeholder="Ej: Plaza Bolívar, Casa del Cacao, Metro Capitolio…"
+            :opciones="opciones_elemento"
+            placeholder="Elegir hito o parada…"
+            texto_vacio=""
             style="flex: 1;"
-            @keydown.enter.prevent="ejecutar_busqueda_elemento"
+            @cambio="ejecutar_busqueda_elemento"
           />
           <button class="btn" style="padding: 8px 16px;" @click="ejecutar_busqueda_elemento">Buscar rutas</button>
           <button v-if="resultado_busqueda_elemento" class="btn o" style="padding: 8px 12px;" @click="elemento_busqueda = ''; resultado_busqueda_elemento = null">Limpiar</button>
@@ -170,7 +190,7 @@ onMounted(cargar_datos_rutas)
         <div v-if="resultado_busqueda_elemento" class="ban" style="margin-top: 10px; background: #f0f6ff; border-color: #0B54B8; color: #1c2434;">
           <div>
             <b>Resultados para "{{ resultado_busqueda_elemento.elemento }}":</b>
-            {{ resultado_busqueda_elemento.total_coincidencias }} ruta(s) encontrada(s).
+            {{ resultado_busqueda_elemento.total_coincidencias ?? resultado_busqueda_elemento.total }} ruta(s) encontrada(s).
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;">
             <span v-for="rf in resultado_busqueda_elemento.rutas_fijas" :key="'rf-' + rf.id" class="chip g">

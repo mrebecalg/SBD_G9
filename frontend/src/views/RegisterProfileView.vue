@@ -197,7 +197,7 @@ const err_edit = computed(() => {
     if (!esSoloLetras(form_edit.apellido)) e.apellido = 'Solo letras, espacios, tildes o guiones.'
     if (!esSoloLetrasOpcional(form_edit.segundo_apellido)) e.segundo_apellido = 'Solo letras y espacios (sin dígitos).'
     if (!RE_TELEFONO_INTL.test(edit_telefono_armado.value)) {
-      e.telefono = 'Ingresa un número válido de 9 a 11 dígitos (ej. 4121234567).'
+      e.telefono = 'Ingresa un número válido de 9 a 11 dígitos (ej. 4120000000).'
     }
   } else if (rol_usuario.value === 'guia') {
     if (!esSoloLetras(form_edit.nombre)) e.nombre = 'Solo letras y espacios (sin dígitos).'
@@ -300,7 +300,6 @@ async function guardarEdicionPerfil() {
       payload.pais_origen = form_edit.pais_origen.trim()
       payload.idioma_origen = form_edit.idioma_origen.trim()
       payload.telefono_emergencia = edit_telefono_armado.value
-      payload.grupo_sanguineo = form_edit.grupo_sanguineo
       payload.accesibilidades = parsearLista(form_edit.accesibilidades_texto)
     } else if (rol_usuario.value === 'guia') {
       payload.nombre = form_edit.nombre.trim()
@@ -468,8 +467,8 @@ const err_reg = computed(() => {
     if (!okDoc) {
       e.doc =
         form_visitante.doc_tipo === 'P-'
-          ? 'Ingresa de 6 a 12 caracteres alfanuméricos (ej. COL773125).'
-          : 'Ingresa entre 6 y 9 dígitos numéricos (ej. 21456789).'
+          ? 'Ingresa de 6 a 12 caracteres alfanuméricos (ej. ABC123456).'
+          : 'Ingresa entre 6 y 9 dígitos numéricos (ej. 12345678).'
     }
     if (!esContrasenaValida(form_visitante.contrasena)) e.contrasena = MSG_CONTRASENA_SEGURA
     if (!esSoloLetras(form_visitante.nombre)) e.nombre = 'Solo letras, espacios, tildes o guiones.'
@@ -479,11 +478,11 @@ const err_reg = computed(() => {
     if (form_visitante.pais_origen.trim().length < 2) e.pais = 'Indica tu país de origen.'
     if (form_visitante.idioma_origen.trim().length < 2) e.idioma = 'Indica tu idioma de origen.'
     if (!RE_TELEFONO_INTL.test(reg_tel_visitante.value)) {
-      e.telefono = 'Ingresa de 9 a 11 dígitos sin el 0 inicial (ej. 4121234567).'
+      e.telefono = 'Ingresa de 9 a 11 dígitos sin el 0 inicial (ej. 4120000000).'
     }
   } else if (rol_seleccionado.value === 'guia') {
-    if (!/^\d{3,6}$/.test(form_guia.rtn_num)) e.rtn = 'Ingresa de 3 a 6 dígitos (ej. 1001).'
-    if (!/^\d{2,4}$/.test(form_guia.lic_num)) e.lic = 'Ingresa de 2 a 4 dígitos (ej. 01).'
+    if (!/^\d{3,6}$/.test(form_guia.rtn_num)) e.rtn = 'Ingresa de 3 a 6 dígitos (ej. 0000).'
+    if (!/^\d{2,4}$/.test(form_guia.lic_num)) e.lic = 'Ingresa de 2 a 4 dígitos (ej. 00).'
     if (!esContrasenaValida(form_guia.contrasena)) e.contrasena = MSG_CONTRASENA_SEGURA
     if (!esSoloLetras(form_guia.nombre)) e.nombre = 'Solo letras y espacios (sin dígitos).'
     if (!esSoloLetras(form_guia.apellido)) e.apellido = 'Solo letras y espacios (sin dígitos).'
@@ -496,7 +495,7 @@ const err_reg = computed(() => {
     if (parsearLista(form_guia.especialidades_texto).length === 0) e.especialidades = 'Indica al menos una especialidad.'
   } else if (rol_seleccionado.value === 'comercio') {
     if (!/^\d{8}$/.test(form_comercio.rif_cuerpo) || !/^\d$/.test(form_comercio.rif_dv)) {
-      e.rif = 'Completa los 8 dígitos del RIF y el dígito verificador (ej. J-40258913-4).'
+      e.rif = 'Completa los 8 dígitos del RIF y el dígito verificador (ej. J-12345678-0).'
     }
     if (!esContrasenaValida(form_comercio.contrasena)) e.contrasena = MSG_CONTRASENA_SEGURA
     if (form_comercio.razon_social.trim().length < 2) e.razon_social = 'Indica la razón social.'
@@ -511,7 +510,7 @@ const err_reg = computed(() => {
     }
   } else {
     if (!/^\d{8}$/.test(form_institucion.rif_cuerpo) || !/^\d$/.test(form_institucion.rif_dv)) {
-      e.rif = 'Completa los 8 dígitos del RIF y el dígito verificador (ej. G-20001234-5).'
+      e.rif = 'Completa los 8 dígitos del RIF y el dígito verificador (ej. G-20000000-0).'
     }
     if (!esContrasenaValida(form_institucion.contrasena)) e.contrasena = MSG_CONTRASENA_SEGURA
     if (form_institucion.denominacion_oficial.trim().length < 2) e.denominacion = 'Indica la denominación oficial.'
@@ -890,7 +889,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="11"
-                placeholder="4121234567"
+                placeholder="4120000000"
                 required
                 @input="sanitizarTel(form_edit)"
               />
@@ -899,10 +898,14 @@ async function registrarCuenta() {
             <p v-else class="ayuda-campo">Formato final: <strong>{{ edit_telefono_armado }}</strong></p>
           </div>
           <div>
-            <label>Grupo sanguíneo *</label>
-            <select v-model="form_edit.grupo_sanguineo" required>
-              <option v-for="gs in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']" :key="gs" :value="gs">{{ gs }}</option>
-            </select>
+            <label>Grupo sanguíneo (no editable)</label>
+            <input
+              type="text"
+              :value="perfil.grupo_sanguineo"
+              readonly
+              disabled
+              style="background: #f7f7f7; color: #6b4e3d; cursor: not-allowed;"
+            />
           </div>
           <div class="s2">
             <label>Accesibilidades (separadas por coma)</label>
@@ -1048,7 +1051,7 @@ async function registrarCuenta() {
               type="text"
               inputmode="numeric"
               maxlength="20"
-              placeholder="01020000000000000000"
+              placeholder="00000000000000000000"
               required
               @input="sanitizarCuenta(form_edit)"
             />
@@ -1293,7 +1296,7 @@ async function registrarCuenta() {
                 type="text"
                 :inputmode="form_visitante.doc_tipo === 'P-' ? 'text' : 'numeric'"
                 :maxlength="form_visitante.doc_tipo === 'P-' ? 12 : 9"
-                :placeholder="form_visitante.doc_tipo === 'P-' ? 'COL773125' : '21456789'"
+                :placeholder="form_visitante.doc_tipo === 'P-' ? 'ABC123456' : '12345678'"
                 required
                 @input="sanitizarDocVisitante"
               />
@@ -1328,7 +1331,7 @@ async function registrarCuenta() {
           </div>
           <div>
             <label>Primer nombre *</label>
-            <input v-model="form_visitante.nombre" type="text" required />
+            <input v-model="form_visitante.nombre" type="text" placeholder="Ej. Juan" required />
             <p v-if="form_visitante.nombre && err_reg.nombre" class="error-inline">{{ err_reg.nombre }}</p>
           </div>
           <div>
@@ -1338,7 +1341,7 @@ async function registrarCuenta() {
           </div>
           <div>
             <label>Primer apellido *</label>
-            <input v-model="form_visitante.apellido" type="text" required />
+            <input v-model="form_visitante.apellido" type="text" placeholder="Ej. Pérez" required />
             <p v-if="form_visitante.apellido && err_reg.apellido" class="error-inline">{{ err_reg.apellido }}</p>
           </div>
           <div>
@@ -1373,7 +1376,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="11"
-                placeholder="4121234567"
+                placeholder="4120000000"
                 required
                 @input="sanitizarTel(form_visitante)"
               />
@@ -1397,12 +1400,12 @@ async function registrarCuenta() {
         <div v-else-if="rol_seleccionado === 'guia'" class="f">
           <div>
             <label>Nombre *</label>
-            <input v-model="form_guia.nombre" type="text" placeholder="Ej. Rafael" required />
+            <input v-model="form_guia.nombre" type="text" placeholder="Ej. Juan" required />
             <p v-if="form_guia.nombre && err_reg.nombre" class="error-inline">{{ err_reg.nombre }}</p>
           </div>
           <div>
             <label>Apellido *</label>
-            <input v-model="form_guia.apellido" type="text" placeholder="Ej. Contreras" required />
+            <input v-model="form_guia.apellido" type="text" placeholder="Ej. Pérez" required />
             <p v-if="form_guia.apellido && err_reg.apellido" class="error-inline">{{ err_reg.apellido }}</p>
           </div>
           <div>
@@ -1414,7 +1417,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="6"
-                placeholder="1001"
+                placeholder="0000"
                 required
                 @input="sanitizarRtnGuia"
               />
@@ -1431,7 +1434,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="4"
-                placeholder="01"
+                placeholder="00"
                 required
                 @input="sanitizarLicGuia"
               />
@@ -1466,7 +1469,7 @@ async function registrarCuenta() {
           </div>
           <div>
             <label>Acreditación oficial *</label>
-            <input v-model="form_guia.acreditacion_oficial" type="text" placeholder="Ej. MINTUR-ACRED-2026-001" required />
+            <input v-model="form_guia.acreditacion_oficial" type="text" placeholder="Ej. MINTUR-ACRED-2025-000" required />
           </div>
           <div>
             <label>Años de trayectoria *</label>
@@ -1506,7 +1509,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="8"
-                placeholder="40258913"
+                placeholder="12345678"
                 required
                 @input="sanitizarRifCuerpo(form_comercio, rif_com_dv_ref)"
               />
@@ -1517,7 +1520,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="1"
-                placeholder="4"
+                placeholder="0"
                 class="rif-dv-input"
                 required
                 @input="sanitizarRifDv(form_comercio)"
@@ -1553,7 +1556,7 @@ async function registrarCuenta() {
           </div>
           <div class="s2">
             <label>Razón social *</label>
-            <input v-model="form_comercio.razon_social" type="text" required />
+            <input v-model="form_comercio.razon_social" type="text" placeholder="Ej. Café Ejemplo C.A." required />
           </div>
           <div>
             <label>Categoría comercial *</label>
@@ -1566,7 +1569,7 @@ async function registrarCuenta() {
           </div>
           <div>
             <label>Permiso sanitario *</label>
-            <input v-model="form_comercio.permiso_sanitario" type="text" required />
+            <input v-model="form_comercio.permiso_sanitario" type="text" placeholder="Ej. PS-00000" required />
           </div>
           <div>
             <label class="label-contador">
@@ -1580,7 +1583,7 @@ async function registrarCuenta() {
               type="text"
               inputmode="numeric"
               maxlength="20"
-              placeholder="01020000000000000000"
+              placeholder="00000000000000000000"
               required
               @input="sanitizarCuenta(form_comercio)"
             />
@@ -1608,7 +1611,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="8"
-                placeholder="20001234"
+                placeholder="20000000"
                 required
                 @input="sanitizarRifCuerpo(form_institucion, rif_inst_dv_ref)"
               />
@@ -1619,7 +1622,7 @@ async function registrarCuenta() {
                 type="text"
                 inputmode="numeric"
                 maxlength="1"
-                placeholder="5"
+                placeholder="0"
                 class="rif-dv-input"
                 required
                 @input="sanitizarRifDv(form_institucion)"
@@ -1655,7 +1658,7 @@ async function registrarCuenta() {
           </div>
           <div class="s2">
             <label>Denominación oficial *</label>
-            <input v-model="form_institucion.denominacion_oficial" type="text" required />
+            <input v-model="form_institucion.denominacion_oficial" type="text" placeholder="Ej. Instituto Regional de Turismo" required />
           </div>
           <div>
             <label>Nivel territorial *</label>
@@ -1667,12 +1670,12 @@ async function registrarCuenta() {
           </div>
           <div>
             <label>Funcionario de enlace *</label>
-            <input v-model="form_institucion.funcionario_enlace" type="text" required />
+            <input v-model="form_institucion.funcionario_enlace" type="text" placeholder="Ej. Juan Pérez" required />
             <p v-if="form_institucion.funcionario_enlace && err_reg.funcionario_enlace" class="error-inline">{{ err_reg.funcionario_enlace }}</p>
           </div>
           <div class="s2">
             <label>Decreto de adscripción *</label>
-            <input v-model="form_institucion.decreto_adscripcion" type="text" required />
+            <input v-model="form_institucion.decreto_adscripcion" type="text" placeholder="Ej. Decreto Nro. 0000" required />
           </div>
         </div>
 

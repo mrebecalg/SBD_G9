@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -13,6 +14,7 @@ import {
   obtener_rutas_fijas,
   obtener_rutas_dinamicas
 } from '../services/modulo2_api.js'
+import { obtener_todos_los_hitos } from '../services/modulo1_api.js'
 
 const props = defineProps({
   rol_actual: { type: String, default: 'Visitante' },
@@ -41,6 +43,7 @@ const rutas_disponibles = ref([])
 const cargando_recorridos = ref(false)
 const {
   searchQuery: busqueda_recorridos,
+  searchOptions: opciones_busqueda_recorridos,
   page: pagina_recorridos,
   pageSize: tamano_recorridos,
   totalItems: total_recorridos,
@@ -70,15 +73,20 @@ const hoy_actual = new Date().toISOString().split('T')[0]
 
 const opciones_modo_transporte = ['a pie', 'bicicleta', 'transporte público', 'vehículo adaptado']
 
-const hitos_sugeridos = [
-  'Plaza Bolívar de Caracas',
-  'Casa Natal del Libertador',
-  'Panteón Nacional',
-  'Teleférico Warairarepano',
-  'Sendero Warairarepano',
-  'Mural de Cruz-Diez',
-  'Mercado Principal de Chacao'
-]
+// Hitos registrados en la base: el destino se elige de esta lista
+const hitos_disponibles = ref([])
+const opciones_hitos = computed(() =>
+  hitos_disponibles.value.map((h) => ({
+    valor: h.id_hito,
+    etiqueta: h.nombre,
+    detalle: [h.nombre_parroquia, h.nombre_estado].filter(Boolean).join(' · ')
+  }))
+)
+function al_elegir_hito(id_hito) {
+  const hito = hitos_disponibles.value.find((h) => `${h.id_hito}` === `${id_hito}`)
+  formulario_recorrido.value.id_hito = hito ? hito.id_hito : null
+  formulario_recorrido.value.nombre_hito = hito ? hito.nombre : ''
+}
 
 const formulario_recorrido = ref({
   tipo_destino: 'ruta', // 'ruta' | 'hito'
@@ -180,8 +188,8 @@ async function guardar_recorrido_boton() {
     formulario_recorrido.value.id_hito = null
     formulario_recorrido.value.nombre_hito = null
   } else {
-    if (!formulario_recorrido.value.nombre_hito.trim()) {
-      mostrar_mensaje('Debes indicar el Hito Turístico del recorrido.', 'err')
+    if (!formulario_recorrido.value.id_hito) {
+      mostrar_mensaje('Debes elegir de la lista el Hito Turístico del recorrido.', 'err')
       return
     }
     formulario_recorrido.value.id_ruta = null
@@ -282,6 +290,7 @@ async function guardar_evaluacion_boton() {
 }
 
 onMounted(async () => {
+  obtener_todos_los_hitos().then((h) => { hitos_disponibles.value = h }).catch(() => {})
   await cargar_rutas()
   await cargar_recorridos()
 })
@@ -361,12 +370,7 @@ onMounted(async () => {
         <div style="padding: 16px 20px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
           <h3 style="margin: 0;">Mis recorridos</h3>
           <div style="display: flex; gap: 8px; align-items: center;">
-            <input
-              v-model="busqueda_recorridos"
-              type="text"
-              placeholder="Buscar destino, modo, estado..."
-              style="padding: 6px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
-            />
+            <SelectorLista v-model="busqueda_recorridos" :opciones="opciones_busqueda_recorridos" placeholder="Elegir de la lista: destino, modo, estado" compacto />
             <button class="btn y" style="padding: 7px 12px; font-size: 12px;" @click="mostrar_formulario = !mostrar_formulario; modo_formulario = 'nuevo'">
               {{ mostrar_formulario && modo_formulario === 'nuevo' ? '— Ocultar' : '+ Iniciar recorrido' }}
             </button>
@@ -482,16 +486,14 @@ onMounted(async () => {
             <!-- Si destino es hito -->
             <div v-else class="s2">
               <label>Nombre del hito turístico *</label>
-              <input
-                v-model="formulario_recorrido.nombre_hito"
-                type="text"
-                list="lista-hitos-sug"
-                placeholder="Ej: Casa Natal del Libertador"
-                required
+              <SelectorLista
+                :model-value="formulario_recorrido.id_hito"
+                :opciones="opciones_hitos"
+                placeholder="Elegir hito…"
+                texto_vacio=""
+                requerido
+                @update:model-value="al_elegir_hito"
               />
-              <datalist id="lista-hitos-sug">
-                <option v-for="h in hitos_sugeridos" :key="h" :value="h" />
-              </datalist>
             </div>
 
             <div>

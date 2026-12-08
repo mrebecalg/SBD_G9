@@ -66,6 +66,9 @@ function compararValores(a, b) {
  * @param {string} [options.initialSortKey]
  * @param {'asc' | 'desc'} [options.initialSortDir]
  * @param {number} [options.initialPageSize]
+ * @param {Array<string | ((row: any) => any)>} [options.optionFields]
+ *        campos con los que se arma la lista del buscador (searchOptions);
+ *        por defecto, los mismos de searchFields
  */
 export function useDataTable(sourceRows, options = {}) {
   const {
@@ -74,6 +77,7 @@ export function useDataTable(sourceRows, options = {}) {
     initialSortKey = '',
     initialSortDir = 'asc',
     initialPageSize = 5,
+    optionFields = null,
   } = options
 
   const searchQuery = ref('')
@@ -99,6 +103,31 @@ export function useDataTable(sourceRows, options = {}) {
         return normalizarTexto(val).includes(q)
       })
     })
+  })
+
+  // Lista de valores para el buscador con lista desplegable (SelectorLista):
+  // todos los valores distintos de los campos de búsqueda en la tabla. Se
+  // omiten los textos largos (comentarios, descripciones) y las fechas con hora.
+  const searchOptions = computed(() => {
+    const lista = Array.isArray(sourceRows.value) ? sourceRows.value : []
+    const campos = optionFields || searchFields
+    if (!campos.length) return []
+    const valores = new Map()
+    const agregar = (v) => {
+      if (v === null || v === undefined || typeof v === 'boolean') return
+      const texto = String(v).trim()
+      if (!texto || texto.length > 60 || /^\d{4}-\d{2}-\d{2}T/.test(texto)) return
+      const clave = normalizarTexto(texto)
+      if (!valores.has(clave)) valores.set(clave, texto)
+    }
+    for (const fila of lista) {
+      for (const campo of campos) {
+        const val = obtenerValor(fila, campo)
+        if (Array.isArray(val)) val.forEach(agregar)
+        else agregar(val)
+      }
+    }
+    return [...valores.values()].sort((a, b) => compararValores(a, b))
   })
 
   const sortedRows = computed(() => {
@@ -170,6 +199,7 @@ export function useDataTable(sourceRows, options = {}) {
 
   return {
     searchQuery,
+    searchOptions,
     sortKey,
     sortDir,
     page,

@@ -90,9 +90,11 @@ def _escribir(conn, sql: str, params: tuple, no_encontrado: str = "No encontrado
 @router.get("/categorias")
 def listar_categorias(conn=Depends(get_conn)):
     return conn.execute(
-        """SELECT c.*, (SELECT count(*) FROM hito_categoria hc
-                         WHERE hc.nombre_categoria = c.nombre_categoria) AS hitos
-             FROM categoria_hito c ORDER BY nombre_categoria"""
+        """SELECT c.nombre_categoria, c.descripcion, count(hc.id_hito) AS hitos
+             FROM categoria_hito c
+             LEFT JOIN hito_categoria hc ON hc.nombre_categoria = c.nombre_categoria
+            GROUP BY c.nombre_categoria, c.descripcion
+            ORDER BY c.nombre_categoria"""
     ).fetchall()
 
 
@@ -367,3 +369,44 @@ def abiertos_ahora(estado: str | None = None, municipio: str | None = None,
     except errors.UndefinedFunction:
         raise HTTPException(503, "Falta correr en Supabase el script 07_valor_agregado_territorio.sql")
     return {"momento": momento, "hitos": hitos, "eventos": eventos}
+
+
+# ------------------------------------- valor agregado: calculadora de rutas dinámicas
+MODOS_TRASLADO = Literal["a pie", "bicicleta", "transporte público", "vehículo adaptado"]
+
+
+@router.get("/calculadora-ruta")
+def calculadora_ruta(hitos: str = Query(..., description="ids de hito separados por coma, en el orden elegido"),
+                     modo: MODOS_TRASLADO = "a pie",
+                     hora_inicio: time = time(9, 0),
+                     ordenar_por_cercania: bool = False,
+                     conn=Depends(get_conn)):
+    """Funcionalidad de valor agregado: al elegir varios hitos para una ruta
+    personalizada, les asigna su orden de visita (1, 2, 3...) y suma el tiempo
+    estimado total según el modo de traslado. La lógica está en la base
+    (database/territorio/08_calculadora_rutas_dinamicas.sql): fn_calcular_ruta_dinamica.
+    Solo consulta: no guarda nada."""
+    try:
+        ids = [int(x) for x in hitos.split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(422, "hitos debe ser una lista de números separados por coma")
+    try:
+        paradas = conn.execute(
+            "SELECT * FROM fn_calcular_ruta_dinamica(%s, %s, %s, %s)",
+            (ids, modo, hora_inicio, ordenar_por_cercania)).fetchall()
+    except errors.UndefinedFunction:
+        raise HTTPException(503, "Falta correr en Supabase el script 08_calculadora_rutas_dinamicas.sql")
+    except Error as e:
+        raise error_bd(e)
+    total = paradas[-1]["min_acumulados"] if paradas else 0
+    return {
+        "modo": modo,
+        "hora_inicio": hora_inicio,
+        "paradas": paradas,
+        "total_min": total,
+        "traslado_min": sum(p["min_traslado"] for p in paradas),
+        "espera_min": sum(p["min_espera"] for p in paradas),
+        "visita_min": sum(p["min_visita"] for p in paradas),
+        "distancia_m": sum(p["distancia_m"] for p in paradas),
+        "avisos": sum(1 for p in paradas if p["aviso"]),
+    }

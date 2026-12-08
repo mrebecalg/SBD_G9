@@ -1,0 +1,190 @@
+<!-- Created with Jaspersoft Studio version 7.0.6.final using JasperReports Library version 7.0.6-5d2a603fdc6b3db8f842a83383e594f41891534d  -->
+<!-- Autor: María Rebeca López · Reporte 6: Disponibilidad de Guías por Zona -->
+<jasperReport name="R6_Disponibilidad_Guias_Zona" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="a4f61b20-6c1d-4e92-9b14-3c8e7d5a2006">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Supabase_SBD_G9"/>
+	<parameter name="P_ESTADO" class="java.lang.String">
+		<description><![CDATA[Estado o zona asignada (basta parte del nombre; vacío = todo el país)]]></description>
+	</parameter>
+	<parameter name="P_IDIOMA" class="java.lang.String">
+		<description><![CDATA[Idioma dominado por el guía (vacío = todos)]]></description>
+	</parameter>
+	<parameter name="P_ESPECIALIDAD" class="java.lang.String">
+		<description><![CDATA[Especialidad temática del guía (vacío = todas)]]></description>
+	</parameter>
+	<query language="sql"><![CDATA[-- Disponibilidad de guías certificados por zona.
+-- Por privacidad, no se proyectan id_usuario, RTN ni número de licencia.
+SELECT COALESCE(NULLIF(BTRIM(COALESCE(g.nombre, '') || ' ' || COALESCE(g.apellido, '')), ''), 'Sin datos') AS nombre_completo,
+       COALESCE(NULLIF(BTRIM(g.zona_asignada), ''), 'Sin zona asignada') AS zona_asignada,
+       COALESCE(NULLIF(BTRIM(g.acreditacion_oficial), ''), 'Sin datos') AS acreditacion_oficial,
+       COALESCE(g.anios_trayectoria, 0) AS anios_trayectoria,
+       COALESCE(g.tarifa_horaria, 0) AS tarifa_horaria,
+       COALESCE(STRING_AGG(DISTINCT gi.idioma, ', ' ORDER BY gi.idioma), 'Sin datos') AS idiomas,
+       COALESCE(STRING_AGG(DISTINCT ge.especialidad, ', ' ORDER BY ge.especialidad), 'Sin datos') AS especialidades,
+       COALESCE(STRING_AGG(DISTINCT gar.nombre_ruta, ', ' ORDER BY gar.nombre_ruta), 'Sin rutas asignadas') AS rutas_asignadas
+  FROM guia g
+  LEFT JOIN guia_idioma gi ON gi.id_usuario = g.id_usuario
+  LEFT JOIN guia_especialidad ge ON ge.id_usuario = g.id_usuario
+  LEFT JOIN guia_acompana_ruta gar ON gar.id_usuario_guia = g.id_usuario
+ WHERE (CAST($P{P_ESTADO} AS varchar) IS NULL
+        OR translate(lower(COALESCE(g.zona_asignada, '')), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
+ GROUP BY g.id_usuario,
+          g.nombre,
+          g.apellido,
+          g.zona_asignada,
+          g.acreditacion_oficial,
+          g.anios_trayectoria,
+          g.tarifa_horaria
+HAVING (CAST($P{P_IDIOMA} AS varchar) IS NULL
+        OR translate(lower(COALESCE(STRING_AGG(DISTINCT gi.idioma, ', '), '')), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_IDIOMA}), 'áéíóúü', 'aeiouu') || '%')
+   AND (CAST($P{P_ESPECIALIDAD} AS varchar) IS NULL
+        OR translate(lower(COALESCE(STRING_AGG(DISTINCT ge.especialidad, ', '), '')), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESPECIALIDAD}), 'áéíóúü', 'aeiouu') || '%')
+ ORDER BY zona_asignada, nombre_completo]]></query>
+	<field name="nombre_completo" class="java.lang.String"/>
+	<field name="zona_asignada" class="java.lang.String"/>
+	<field name="acreditacion_oficial" class="java.lang.String"/>
+	<field name="anios_trayectoria" class="java.lang.Integer"/>
+	<field name="tarifa_horaria" class="java.math.BigDecimal"/>
+	<field name="idiomas" class="java.lang.String"/>
+	<field name="especialidades" class="java.lang.String"/>
+	<field name="rutas_asignadas" class="java.lang.String"/>
+	<variable name="TOT_ZONAS" calculation="DistinctCount" class="java.lang.Integer">
+		<expression><![CDATA[$F{zona_asignada}]]></expression>
+	</variable>
+	<variable name="PROM_TARIFA" calculation="Average" class="java.lang.Double">
+		<expression><![CDATA[$F{tarifa_horaria} == null ? 0.0 : $F{tarifa_horaria}.doubleValue()]]></expression>
+	</variable>
+	<variable name="PROM_TRAYECTORIA" calculation="Average" class="java.lang.Double">
+		<expression><![CDATA[$F{anios_trayectoria} == null ? 0.0 : $F{anios_trayectoria}.doubleValue()]]></expression>
+	</variable>
+	<group name="g_zona">
+		<expression><![CDATA[$F{zona_asignada}]]></expression>
+		<groupHeader>
+			<band height="44" splitType="Prevent">
+				<printWhenExpression><![CDATA[$F{zona_asignada} != null]]></printWhenExpression>
+				<element kind="rectangle" uuid="a4f61b20-0001-4000-8000-000000000001" x="0" y="4" width="802" height="20" backcolor="#0B54B8">
+					<pen lineWidth="0.0"/>
+				</element>
+				<element kind="textField" uuid="a4f61b20-0001-4000-8000-000000000002" x="10" y="4" width="782" height="20" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="10.0" bold="true" vTextAlign="Middle">
+					<expression><![CDATA["Zona asignada: " + ($F{zona_asignada} != null && !$F{zona_asignada}.trim().isEmpty() ? $F{zona_asignada} : "Sin datos")]]></expression>
+				</element>
+				<element kind="rectangle" uuid="a4f61b20-0001-4000-8000-000000000003" x="0" y="24" width="802" height="18" backcolor="#EAF1FB">
+					<pen lineWidth="0.5" lineColor="#C4D7F2"/>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000004" x="4" y="24" width="120" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Guía certificado]]></text>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000005" x="126" y="24" width="118" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Acreditación oficial]]></text>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000006" x="246" y="24" width="54" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+					<text><![CDATA[Trayect.]]></text>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000007" x="302" y="24" width="60" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+					<text><![CDATA[Tarifa/h]]></text>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000008" x="370" y="24" width="115" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Idiomas]]></text>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000009" x="488" y="24" width="146" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Especialidades temáticas]]></text>
+				</element>
+				<element kind="staticText" uuid="a4f61b20-0001-4000-8000-000000000010" x="638" y="24" width="160" height="18" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" vTextAlign="Middle">
+					<text><![CDATA[Rutas que acompaña]]></text>
+				</element>
+			</band>
+		</groupHeader>
+		<groupFooter>
+			<band height="20">
+				<printWhenExpression><![CDATA[$F{zona_asignada} != null]]></printWhenExpression>
+				<element kind="textField" uuid="a4f61b20-0002-4000-8000-000000000001" x="500" y="2" width="298" height="14" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+					<expression><![CDATA["Guías en " + ($F{zona_asignada} != null ? $F{zona_asignada} : "Sin datos") + ": " + ($V{g_zona_COUNT} == null ? 0 : $V{g_zona_COUNT})]]></expression>
+				</element>
+			</band>
+		</groupFooter>
+	</group>
+	<title height="78" splitType="Stretch">
+		<element kind="rectangle" uuid="a4f61b20-0004-4000-8000-000000000001" x="0" y="0" width="802" height="56" backcolor="#0B54B8">
+			<pen lineWidth="0.0"/>
+		</element>
+		<element kind="staticText" uuid="a4f61b20-0004-4000-8000-000000000002" x="15" y="6" width="585" height="26" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="18.0" bold="true" vTextAlign="Middle">
+			<text><![CDATA[Disponibilidad de Guías por Zona]]></text>
+		</element>
+		<element kind="staticText" uuid="a4f61b20-0004-4000-8000-000000000003" x="15" y="32" width="585" height="18" forecolor="#F2C14E" fontName="DejaVu Sans" fontSize="10.0" vTextAlign="Middle">
+			<text><![CDATA[Rutas Venezuela · Directorio certificado de guías locales, idiomas, especialidades y rutas]]></text>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0004-4000-8000-000000000004" x="615" y="6" width="177" height="44" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="8.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Emitido el\n" + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></expression>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0004-4000-8000-000000000005" x="0" y="62" width="802" height="14" forecolor="#333333" fontName="DejaVu Sans" fontSize="9.0">
+			<expression><![CDATA["Estado: " + ($P{P_ESTADO} == null || $P{P_ESTADO}.trim().isEmpty() ? "Todos" : $P{P_ESTADO}) + " · Idioma: " + ($P{P_IDIOMA} == null || $P{P_IDIOMA}.trim().isEmpty() ? "Todos" : $P{P_IDIOMA}) + " · Especialidad: " + ($P{P_ESPECIALIDAD} == null || $P{P_ESPECIALIDAD}.trim().isEmpty() ? "Todas" : $P{P_ESPECIALIDAD})]]></expression>
+		</element>
+	</title>
+	<detail>
+		<band height="24" splitType="Prevent">
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000001" x="4" y="3" width="120" height="16" fontName="DejaVu Sans" fontSize="8.0" bold="true" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{nombre_completo} != null && !$F{nombre_completo}.trim().isEmpty() ? $F{nombre_completo} : "Sin datos"]]></expression>
+			</element>
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000002" x="126" y="3" width="118" height="16" fontName="DejaVu Sans" fontSize="8.0" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{acreditacion_oficial} != null && !$F{acreditacion_oficial}.trim().isEmpty() ? $F{acreditacion_oficial} : "Sin datos"]]></expression>
+			</element>
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000003" x="246" y="3" width="54" height="16" fontName="DejaVu Sans" fontSize="8.0" hTextAlign="Center" vTextAlign="Middle">
+				<expression><![CDATA[$F{anios_trayectoria} != null ? ($F{anios_trayectoria} + ($F{anios_trayectoria} == 1 ? " año" : " años")) : "Sin datos"]]></expression>
+			</element>
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000004" x="302" y="3" width="60" height="16" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="8.0" bold="true" hTextAlign="Right" vTextAlign="Middle">
+				<expression><![CDATA[$F{tarifa_horaria} != null ? "$ " + new java.text.DecimalFormat("#,##0.00").format($F{tarifa_horaria}) : "Sin datos"]]></expression>
+			</element>
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000005" x="370" y="3" width="115" height="16" fontName="DejaVu Sans" fontSize="8.0" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{idiomas} != null && !$F{idiomas}.trim().isEmpty() ? $F{idiomas} : "Sin datos"]]></expression>
+			</element>
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000006" x="488" y="3" width="146" height="16" fontName="DejaVu Sans" fontSize="8.0" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{especialidades} != null && !$F{especialidades}.trim().isEmpty() ? $F{especialidades} : "Sin datos"]]></expression>
+			</element>
+			<element kind="textField" uuid="a4f61b20-0005-4000-8000-000000000007" x="638" y="3" width="160" height="16" fontName="DejaVu Sans" fontSize="8.0" textAdjust="StretchHeight" vTextAlign="Middle">
+				<expression><![CDATA[$F{rutas_asignadas} != null && !$F{rutas_asignadas}.trim().isEmpty() ? $F{rutas_asignadas} : "Sin rutas asignadas"]]></expression>
+			</element>
+			<element kind="line" uuid="a4f61b20-0005-4000-8000-000000000008" positionType="Float" x="0" y="22" width="802" height="1">
+				<pen lineWidth="0.5" lineStyle="Dotted" lineColor="#C4D7F2"/>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="20" splitType="Stretch">
+		<element kind="line" uuid="a4f61b20-0006-4000-8000-000000000001" x="0" y="2" width="802" height="1">
+			<pen lineWidth="0.5" lineColor="#C4D7F2"/>
+		</element>
+		<element kind="staticText" uuid="a4f61b20-0006-4000-8000-000000000002" x="0" y="4" width="600" height="14" forecolor="#777777" fontName="DejaVu Sans" fontSize="7.0" vTextAlign="Middle">
+			<text><![CDATA[Rutas Venezuela · Reporte público de disponibilidad de guías (sin exposición de documentos de identidad ni licencias).]]></text>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0006-4000-8000-000000000003" x="652" y="4" width="100" height="14" forecolor="#777777" fontName="DejaVu Sans" fontSize="7.0" hTextAlign="Right" vTextAlign="Middle">
+			<expression><![CDATA["Página " + $V{PAGE_NUMBER} + " de"]]></expression>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0006-4000-8000-000000000004" x="752" y="4" width="50" height="14" forecolor="#777777" fontName="DejaVu Sans" fontSize="7.0" evaluationTime="Report" vTextAlign="Middle">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="78" splitType="Stretch">
+		<element kind="rectangle" uuid="a4f61b20-0007-4000-8000-000000000010" x="0" y="10" width="802" height="56" backcolor="#F4F7FB" radius="6" printWhenExpression="$V{REPORT_COUNT} == null || $V{REPORT_COUNT} == 0">
+			<pen lineWidth="1.0" lineColor="#C4D7F2"/>
+		</element>
+		<element kind="staticText" uuid="a4f61b20-0007-4000-8000-000000000011" x="15" y="20" width="772" height="36" forecolor="#556987" fontName="DejaVu Sans" fontSize="11.0" bold="true" hTextAlign="Center" vTextAlign="Middle" printWhenExpression="$V{REPORT_COUNT} == null || $V{REPORT_COUNT} == 0">
+			<text><![CDATA[Sin datos disponibles para los parámetros seleccionados.]]></text>
+		</element>
+		<element kind="rectangle" uuid="a4f61b20-0007-4000-8000-000000000001" x="0" y="10" width="802" height="56" backcolor="#FDF6E3" radius="6" printWhenExpression="$V{REPORT_COUNT} != null &amp;&amp; $V{REPORT_COUNT} &gt; 0">
+			<pen lineWidth="1.0" lineColor="#F2C14E"/>
+		</element>
+		<element kind="staticText" uuid="a4f61b20-0007-4000-8000-000000000002" x="15" y="16" width="400" height="16" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="11.0" bold="true" vTextAlign="Middle" printWhenExpression="$V{REPORT_COUNT} != null &amp;&amp; $V{REPORT_COUNT} &gt; 0">
+			<text><![CDATA[Resumen general de disponibilidad]]></text>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0007-4000-8000-000000000003" x="15" y="36" width="190" height="24" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle" printWhenExpression="$V{REPORT_COUNT} != null &amp;&amp; $V{REPORT_COUNT} &gt; 0">
+			<expression><![CDATA["Total de guías disponibles: " + ($V{REPORT_COUNT} == null ? 0 : $V{REPORT_COUNT})]]></expression>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0007-4000-8000-000000000004" x="210" y="36" width="170" height="24" fontName="DejaVu Sans" fontSize="9.0" vTextAlign="Middle" printWhenExpression="$V{REPORT_COUNT} != null &amp;&amp; $V{REPORT_COUNT} &gt; 0">
+			<expression><![CDATA["Zonas cubiertas: " + ($V{TOT_ZONAS} == null ? 0 : $V{TOT_ZONAS})]]></expression>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0007-4000-8000-000000000005" x="390" y="36" width="200" height="24" forecolor="#0B54B8" fontName="DejaVu Sans" fontSize="9.0" bold="true" vTextAlign="Middle" printWhenExpression="$V{REPORT_COUNT} != null &amp;&amp; $V{REPORT_COUNT} &gt; 0">
+			<expression><![CDATA["Tarifa promedio: $ " + new java.text.DecimalFormat("#,##0.00").format($V{PROM_TARIFA} == null ? 0.0 : $V{PROM_TARIFA}) + " / h"]]></expression>
+		</element>
+		<element kind="textField" uuid="a4f61b20-0007-4000-8000-000000000006" x="595" y="36" width="195" height="24" fontName="DejaVu Sans" fontSize="9.0" hTextAlign="Right" vTextAlign="Middle" printWhenExpression="$V{REPORT_COUNT} != null &amp;&amp; $V{REPORT_COUNT} &gt; 0">
+			<expression><![CDATA["Trayectoria promedio: " + new java.text.DecimalFormat("0.0").format($V{PROM_TRAYECTORIA} == null ? 0.0 : $V{PROM_TRAYECTORIA}) + " años"]]></expression>
+		</element>
+	</summary>
+</jasperReport>

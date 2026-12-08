@@ -1,17 +1,9 @@
 -- Autor: Andrés De La Rosa (CI 31307857)
--- Proyecto: Rutas Venezuela (SBD_G9)
 -- Módulo 1: Territorio y Patrimonio (Hitos Turísticos)
 -- Script 02: datos de prueba (Territorio, Categorías, Hitos, Eventos y
 -- Puntos de anclaje). Ejecutar después de 01, TODO el archivo de una vez
 -- (va dentro de BEGIN/COMMIT: si algo falla no queda nada a medias).
 --
--- Los nombres de estados son los 23 estados + Distrito Capital. Los
--- municipios y parroquias son reales pero NO es la lista completa (hay
--- 335 municipios); se priorizaron los que tienen hitos y los homónimos
--- que pide el enunciado (Sucre, Libertador, San José). Las coordenadas
--- son aproximadas (precisión de ~100 m).
--- Ojo: si en la base ya están estos datos, el script falla por claves
--- repetidas (primero hay que correr 01, que deja las tablas vacías).
 
 BEGIN;
 
@@ -198,8 +190,9 @@ INSERT INTO hito_turistico (nombre, estado, libre_acceso, hora_apertura, hora_ci
 
 -- Categorías de cada hito (N:M) -----------------------------------------
 INSERT INTO hito_categoria (id_hito, nombre_categoria)
-SELECT h.id_hito, x.cat
-  FROM (VALUES
+SELECT h.id_hito, c.nombre_categoria
+  FROM hito_turistico h, categoria_hito c
+ WHERE (h.nombre, c.nombre_categoria) IN (
    ('Plaza Bolívar de Caracas', 'Plaza'), ('Plaza Bolívar de Caracas', 'Monumento histórico'),
    ('Catedral de Caracas', 'Edificio religioso'), ('Catedral de Caracas', 'Arquitectura colonial'),
    ('Casa Natal del Libertador', 'Museo'), ('Casa Natal del Libertador', 'Arquitectura colonial'),
@@ -239,8 +232,7 @@ SELECT h.id_hito, x.cat
    ('Monumento a la Virgen de la Paz', 'Monumento histórico'), ('Monumento a la Virgen de la Paz', 'Mirador'),
    ('Cueva del Guácharo', 'Parque natural'),
    ('Museo Etnológico de Amazonas', 'Museo')
-  ) AS x(hito, cat)
-  JOIN hito_turistico h ON h.nombre = x.hito;
+  );
 
 -- ---------------------------------------------------------------------
 -- Eventos (fechas relativas a dic-2026; hay eventos pasados y futuros)
@@ -248,50 +240,142 @@ SELECT h.id_hito, x.cat
 -- "Concierto de Navidad" se repite en años distintos sin solaparse (RER-03).
 -- ---------------------------------------------------------------------
 INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
-SELECT h.id_hito, x.nombre, x.descr, x.ini::date, x.fin::date
-  FROM (VALUES
-   ('Catedral de Caracas', 'Concierto de Navidad', 'Coral y orquesta de cámara', '2025-12-20', '2025-12-20'),
-   ('Catedral de Caracas', 'Concierto de Navidad', 'Coral y orquesta de cámara', '2026-12-19', '2026-12-19'),
-   ('Catedral de Caracas', 'Semana Santa', 'Oficios y procesiones', '2027-03-21', '2027-03-28'),
-   ('Plaza Bolívar de Caracas', 'Feria del Libro de Caracas', 'Toldos de editoriales venezolanas', '2026-11-27', '2026-12-06'),
-   ('Casa Natal del Libertador', 'Visita guiada nocturna', 'Recorrido teatralizado', '2026-07-24', '2026-07-24'),
-   ('Antigua sede de la Galería de Arte Nacional', 'Exposición de despedida', 'Última muestra en la sede', '2024-05-01', '2024-06-30'),
-   ('Casco histórico de El Hatillo', 'Festival de Jazz de El Hatillo', 'Conciertos en la plaza', '2026-10-15', '2026-10-18'),
-   ('Hacienda de cacao de Chuao', 'Diablos Danzantes de Chuao', 'Corpus Christi, patrimonio UNESCO', '2026-06-04', '2026-06-04'),
-   ('Hacienda de cacao de Chuao', 'Diablos Danzantes de Chuao', 'Corpus Christi, patrimonio UNESCO', '2027-05-27', '2027-05-27'),
-   ('Hacienda de cacao de Chuao', 'Feria del Cacao', 'Degustación y venta de cacao fino', '2027-01-15', '2027-01-17'),
-   ('Iglesia de Río Caribe', 'Feria del Cacao de Paria', 'Productores de la península', '2027-02-05', '2027-02-07'),
-   ('Basílica de Nuestra Señora de Chiquinquirá', 'Feria de la Chinita', 'Fiestas patronales de Maracaibo', '2026-11-08', '2026-11-19'),
-   ('Basílica de Nuestra Señora de Chiquinquirá', 'Bajada de la Chinita', 'Inicio de las fiestas', '2027-10-27', '2027-10-27'),
-   ('Plaza Bolívar de Mérida', 'Paradura del Niño', 'Tradición andina', '2027-01-15', '2027-02-02'),
-   ('Catedral Basílica de Mérida', 'Feria del Sol', 'Actos religiosos de la feria', '2027-02-06', '2027-02-14'),
-   ('Catedral de Coro', 'Fiestas de la Virgen de Guadalupe', 'Procesión por el casco colonial', '2026-12-12', '2026-12-12'),
-   ('Castillo de San Antonio de la Eminencia', 'Noche de los castillos', 'Visitas nocturnas', '2026-08-15', '2026-08-15'),
-   ('Campo de Carabobo', 'Aniversario de la Batalla de Carabobo', 'Acto militar y cultural', '2027-06-24', '2027-06-24'),
-   ('Cueva del Guácharo', 'Avistamiento del guácharo', 'Salida de las aves al anochecer', '2026-12-10', '2026-12-10')
-  ) AS x(hito, nombre, descr, ini, fin)
-  JOIN hito_turistico h ON h.nombre = x.hito;
+SELECT id_hito, 'Concierto de Navidad', 'Coral y orquesta de cámara', DATE '2025-12-20', DATE '2025-12-20'
+  FROM hito_turistico WHERE nombre = 'Catedral de Caracas';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Concierto de Navidad', 'Coral y orquesta de cámara', DATE '2026-12-19', DATE '2026-12-19'
+  FROM hito_turistico WHERE nombre = 'Catedral de Caracas';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Semana Santa', 'Oficios y procesiones', DATE '2027-03-21', DATE '2027-03-28'
+  FROM hito_turistico WHERE nombre = 'Catedral de Caracas';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Feria del Libro de Caracas', 'Toldos de editoriales venezolanas', DATE '2026-11-27', DATE '2026-12-06'
+  FROM hito_turistico WHERE nombre = 'Plaza Bolívar de Caracas';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Visita guiada nocturna', 'Recorrido teatralizado', DATE '2026-07-24', DATE '2026-07-24'
+  FROM hito_turistico WHERE nombre = 'Casa Natal del Libertador';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Exposición de despedida', 'Última muestra en la sede', DATE '2024-05-01', DATE '2024-06-30'
+  FROM hito_turistico WHERE nombre = 'Antigua sede de la Galería de Arte Nacional';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Festival de Jazz de El Hatillo', 'Conciertos en la plaza', DATE '2026-10-15', DATE '2026-10-18'
+  FROM hito_turistico WHERE nombre = 'Casco histórico de El Hatillo';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Diablos Danzantes de Chuao', 'Corpus Christi, patrimonio UNESCO', DATE '2026-06-04', DATE '2026-06-04'
+  FROM hito_turistico WHERE nombre = 'Hacienda de cacao de Chuao';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Diablos Danzantes de Chuao', 'Corpus Christi, patrimonio UNESCO', DATE '2027-05-27', DATE '2027-05-27'
+  FROM hito_turistico WHERE nombre = 'Hacienda de cacao de Chuao';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Feria del Cacao', 'Degustación y venta de cacao fino', DATE '2027-01-15', DATE '2027-01-17'
+  FROM hito_turistico WHERE nombre = 'Hacienda de cacao de Chuao';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Feria del Cacao de Paria', 'Productores de la península', DATE '2027-02-05', DATE '2027-02-07'
+  FROM hito_turistico WHERE nombre = 'Iglesia de Río Caribe';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Feria de la Chinita', 'Fiestas patronales de Maracaibo', DATE '2026-11-08', DATE '2026-11-19'
+  FROM hito_turistico WHERE nombre = 'Basílica de Nuestra Señora de Chiquinquirá';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Bajada de la Chinita', 'Inicio de las fiestas', DATE '2027-10-27', DATE '2027-10-27'
+  FROM hito_turistico WHERE nombre = 'Basílica de Nuestra Señora de Chiquinquirá';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Paradura del Niño', 'Tradición andina', DATE '2027-01-15', DATE '2027-02-02'
+  FROM hito_turistico WHERE nombre = 'Plaza Bolívar de Mérida';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Feria del Sol', 'Actos religiosos de la feria', DATE '2027-02-06', DATE '2027-02-14'
+  FROM hito_turistico WHERE nombre = 'Catedral Basílica de Mérida';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Fiestas de la Virgen de Guadalupe', 'Procesión por el casco colonial', DATE '2026-12-12', DATE '2026-12-12'
+  FROM hito_turistico WHERE nombre = 'Catedral de Coro';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Noche de los castillos', 'Visitas nocturnas', DATE '2026-08-15', DATE '2026-08-15'
+  FROM hito_turistico WHERE nombre = 'Castillo de San Antonio de la Eminencia';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Aniversario de la Batalla de Carabobo', 'Acto militar y cultural', DATE '2027-06-24', DATE '2027-06-24'
+  FROM hito_turistico WHERE nombre = 'Campo de Carabobo';
+
+INSERT INTO evento (id_hito, nombre_evento, descripcion, fecha_inicio, fecha_fin)
+SELECT id_hito, 'Avistamiento del guácharo', 'Salida de las aves al anochecer', DATE '2026-12-10', DATE '2026-12-10'
+  FROM hito_turistico WHERE nombre = 'Cueva del Guácharo';
 
 -- ---------------------------------------------------------------------
 -- Puntos de anclaje de realidad aumentada (todos cubren a su hito: RER-05)
 -- ---------------------------------------------------------------------
 INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
                            inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
-SELECT x.rec, x.lat, x.lon, x.alt, x.inc, x.azi, x.rot, x.radio, x.esc, h.id_hito
-  FROM (VALUES
-   ('Plaza Bolívar de Caracas', 'AR-CCS-ESTATUA-BOLIVAR-1874', 10.506150, -66.914550, 8.0,  10.0,  90.0, 0.0,  60.0, 1.000),
-   ('Plaza Bolívar de Caracas', 'AR-CCS-PLAZA-MAYOR-1800',     10.506000, -66.914700, 1.5,   0.0, 180.0, 0.0,  80.0, 0.500),
-   ('Catedral de Caracas',      'AR-CCS-CATEDRAL-1641',        10.505850, -66.913950, 2.0,   5.0, 270.0, 0.0,  50.0, 1.000),
-   ('Casa Natal del Libertador','AR-CCS-CASA-NATAL-1783',      10.504650, -66.913300, 1.5,   0.0, 200.0, 0.0,  30.0, 1.000),
-   ('Panteón Nacional',         'AR-CCS-IGLESIA-SANTISIMA-TRINIDAD', 10.513500, -66.912400, 3.0, 15.0, 0.0, 0.0, 70.0, 0.800),
-   ('Casa Guipuzcoana',         'AR-LGU-COMPANIA-GUIPUZCOANA-1734', 10.601350, -66.933250, 1.5, 0.0, 10.0, 0.0, 40.0, 1.000),
-   ('Fortín Solano',            'AR-PCB-FORTIN-1766',          10.466650, -68.016700, 4.0,  -5.0, 330.0, 0.0, 60.0, 1.200),
-   ('Catedral de Coro',         'AR-CORO-CATEDRAL-1583',       11.406900, -69.673650, 2.0,   0.0,  45.0, 0.0,  50.0, 1.000),
-   ('Médanos de Coro',          'AR-CORO-DUNAS-GUIA-FLOTANTE', 11.450500, -69.650500, 10.0, -10.0, 120.0, 15.0, 300.0, 2.000),
-   ('Castillo de San Antonio de la Eminencia', 'AR-CUM-CASTILLO-1659', 10.459850, -64.173850, 3.0, 0.0, 350.0, 0.0, 60.0, 1.000),
-   ('Capilla de Piedra de San Rafael', 'AR-MER-JUAN-FELIX-SANCHEZ', 8.752550, -70.928300, 1.8, 0.0, 90.0, 0.0, 40.0, 1.000),
-   ('Campo de Carabobo',        'AR-CAR-BATALLA-1821',         10.010500, -68.130000, 5.0,   0.0, 180.0, 0.0, 200.0, 3.000)
-  ) AS x(hito, rec, lat, lon, alt, inc, azi, rot, radio, esc)
-  JOIN hito_turistico h ON h.nombre = x.hito;
+SELECT 'AR-CCS-ESTATUA-BOLIVAR-1874', 10.506150, -66.914550, 8.0, 10.0, 90.0, 0.0, 60.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Plaza Bolívar de Caracas';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CCS-PLAZA-MAYOR-1800', 10.506000, -66.914700, 1.5, 0.0, 180.0, 0.0, 80.0, 0.500, id_hito
+  FROM hito_turistico WHERE nombre = 'Plaza Bolívar de Caracas';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CCS-CATEDRAL-1641', 10.505850, -66.913950, 2.0, 5.0, 270.0, 0.0, 50.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Catedral de Caracas';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CCS-CASA-NATAL-1783', 10.504650, -66.913300, 1.5, 0.0, 200.0, 0.0, 30.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Casa Natal del Libertador';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CCS-IGLESIA-SANTISIMA-TRINIDAD', 10.513500, -66.912400, 3.0, 15.0, 0.0, 0.0, 70.0, 0.800, id_hito
+  FROM hito_turistico WHERE nombre = 'Panteón Nacional';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-LGU-COMPANIA-GUIPUZCOANA-1734', 10.601350, -66.933250, 1.5, 0.0, 10.0, 0.0, 40.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Casa Guipuzcoana';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-PCB-FORTIN-1766', 10.466650, -68.016700, 4.0, -5.0, 330.0, 0.0, 60.0, 1.200, id_hito
+  FROM hito_turistico WHERE nombre = 'Fortín Solano';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CORO-CATEDRAL-1583', 11.406900, -69.673650, 2.0, 0.0, 45.0, 0.0, 50.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Catedral de Coro';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CORO-DUNAS-GUIA-FLOTANTE', 11.450500, -69.650500, 10.0, -10.0, 120.0, 15.0, 300.0, 2.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Médanos de Coro';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CUM-CASTILLO-1659', 10.459850, -64.173850, 3.0, 0.0, 350.0, 0.0, 60.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Castillo de San Antonio de la Eminencia';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-MER-JUAN-FELIX-SANCHEZ', 8.752550, -70.928300, 1.8, 0.0, 90.0, 0.0, 40.0, 1.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Capilla de Piedra de San Rafael';
+
+INSERT INTO punto_anclaje (id_recurso_3d, latitud, longitud, altitud_suelo,
+                           inclinacion, azimut, rotacion, radio_activacion, escala, id_hito)
+SELECT 'AR-CAR-BATALLA-1821', 10.010500, -68.130000, 5.0, 0.0, 180.0, 0.0, 200.0, 3.000, id_hito
+  FROM hito_turistico WHERE nombre = 'Campo de Carabobo';
 
 COMMIT;

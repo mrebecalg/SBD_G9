@@ -16,59 +16,26 @@
 	<parameter name="P_MUNICIPIO" class="java.lang.String">
 		<description><![CDATA[Municipio de la institución (basta parte del nombre; vacío = todos)]]></description>
 	</parameter>
-	<query language="sql"><![CDATA[-- Recorridos del período: los que van directo a un hito y los de una
--- ruta, que cuentan para cada hito que la ruta incluye (ruta_incluye).
-WITH rec AS (
-    SELECT r.id_hito, r.id_recorrido, r.estado
-      FROM recorrido r
-     WHERE r.id_hito IS NOT NULL
-       AND r.fecha_hora_inicio >= CAST($P{P_DESDE} AS date)
-       AND r.fecha_hora_inicio <  CAST($P{P_HASTA} AS date) + 1
-    UNION ALL
-    SELECT ri.id_hito, r.id_recorrido, r.estado
-      FROM recorrido r
-      JOIN ruta_incluye ri
-        ON ri.nombre_ruta = r.nombre_ruta
-       AND ri.nombre_estado_origen = r.nombre_estado_origen
-       AND ri.nombre_municipio_origen = r.nombre_municipio_origen
-     WHERE ri.id_hito IS NOT NULL
-       AND r.fecha_hora_inicio >= CAST($P{P_DESDE} AS date)
-       AND r.fecha_hora_inicio <  CAST($P{P_HASTA} AS date) + 1
-),
-rec_hito AS (
-    SELECT id_hito,
-           count(DISTINCT id_recorrido)                                       AS recorridos,
-           count(DISTINCT id_recorrido) FILTER (WHERE estado = 'completado')  AS completados
-      FROM rec
-     GROUP BY id_hito
-),
--- Credenciales utilizadas (canjeadas) para visitas dentro del período
-cred_hito AS (
-    SELECT c.id_hito,
-           count(*)                         AS canjeadas,
-           sum(c.numero_beneficiarios)      AS personas,
-           sum(c.monto)                     AS monto
-      FROM credencial c
-     WHERE c.estado = 'canjeado'
-       AND c.fecha_visita BETWEEN CAST($P{P_DESDE} AS date) AND CAST($P{P_HASTA} AS date)
-     GROUP BY c.id_hito
-)
+	<query language="sql"><![CDATA[-- Actividad de cada hito en el período (vista v_r1_actividad_dia, script 10
+-- de database/territorio): recorridos directos o por su ruta y credenciales canjeadas.
 SELECT h.nombre_estado,
        h.nombre_municipio,
        h.nombre_parroquia,
        h.id_hito,
-       h.nombre                              AS nombre_hito,
-       h.estado                              AS estado_hito,
-       COALESCE(rh.recorridos, 0)            AS recorridos,
-       COALESCE(rh.completados, 0)           AS completados,
-       COALESCE(ch.canjeadas, 0)             AS credenciales_canjeadas,
-       COALESCE(ch.personas, 0)              AS personas,
-       COALESCE(ch.monto, 0)                 AS monto
+       h.nombre                                         AS nombre_hito,
+       h.estado                                         AS estado_hito,
+       CAST(COALESCE(sum(a.recorridos), 0) AS BIGINT)   AS recorridos,
+       CAST(COALESCE(sum(a.completados), 0) AS BIGINT)  AS completados,
+       CAST(COALESCE(sum(a.canjeadas), 0) AS BIGINT)    AS credenciales_canjeadas,
+       CAST(COALESCE(sum(a.personas), 0) AS BIGINT)     AS personas,
+       COALESCE(sum(a.monto), 0)                        AS monto
   FROM hito_turistico h
-  LEFT JOIN rec_hito  rh ON rh.id_hito = h.id_hito
-  LEFT JOIN cred_hito ch ON ch.id_hito = h.id_hito
+  LEFT JOIN v_r1_actividad_dia a
+         ON a.id_hito = h.id_hito
+        AND a.dia BETWEEN CAST($P{P_DESDE} AS date) AND CAST($P{P_HASTA} AS date)
  WHERE (CAST($P{P_ESTADO} AS varchar) IS NULL OR translate(lower(h.nombre_estado), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
    AND (CAST($P{P_MUNICIPIO} AS varchar) IS NULL OR translate(lower(h.nombre_municipio), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_MUNICIPIO}), 'áéíóúü', 'aeiouu') || '%')
+ GROUP BY h.nombre_estado, h.nombre_municipio, h.nombre_parroquia, h.id_hito, h.nombre, h.estado
  ORDER BY h.nombre_estado, h.nombre_municipio, h.nombre]]></query>
 	<field name="nombre_estado" class="java.lang.String"/>
 	<field name="nombre_municipio" class="java.lang.String"/>

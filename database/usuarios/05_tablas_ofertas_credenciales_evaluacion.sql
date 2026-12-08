@@ -1,12 +1,12 @@
 -- Autor: María Rebeca López
--- Modulo: Ofertas Promocionales, Credenciales y Evaluaciones
+-- Tablas de ofertas promocionales, credenciales y evaluaciones
 
 DROP TABLE IF EXISTS evaluacion CASCADE;
 DROP TABLE IF EXISTS credencial CASCADE;
 DROP TABLE IF EXISTS experiencia_engloba_hito CASCADE;
 DROP TABLE IF EXISTS experiencia_promocional CASCADE;
 
--- TABLA EXPERIENCIA_PROMOCIONAL
+-- Tabla: experiencia_promocional
 CREATE TABLE experiencia_promocional (
     id_expprom SERIAL,
     titulo VARCHAR(150) NOT NULL,
@@ -45,7 +45,7 @@ CREATE TABLE experiencia_promocional (
         CHECK (porcentaje_descuento >= 0 AND porcentaje_descuento <= 100)
 );
 
--- TABLA EXPERIENCIA_ENGLOBA_HITO
+-- Tabla: experiencia_engloba_hito
 CREATE TABLE experiencia_engloba_hito (
     id_expprom INTEGER NOT NULL,
     id_hito INTEGER NOT NULL,
@@ -57,7 +57,7 @@ CREATE TABLE experiencia_engloba_hito (
         FOREIGN KEY (id_hito) REFERENCES hito_turistico (id_hito)
 );
 
--- TABLA CREDENCIAL
+-- Tabla: credencial
 CREATE TABLE credencial (
     codigo VARCHAR(40),
     fecha_visita DATE NOT NULL,
@@ -89,7 +89,7 @@ CREATE TABLE credencial (
         CHECK ((estado = 'canjeado') = (id_usuario_validador IS NOT NULL))
 );
 
--- TABLA EVALUACION
+-- Tabla: evaluacion
 CREATE TABLE evaluacion (
     codigo_resena VARCHAR(40),
     calificacion INTEGER NOT NULL,

@@ -6,6 +6,7 @@ import { useDataTable } from '../composables/useDataTable.js'
 import {
   createExperiencia,
   deleteExperiencia,
+  getCatalogos,
   getComerciosRuta,
   getExperiencias,
   getOpcionesExperiencia,
@@ -56,6 +57,9 @@ const filtros = reactive({
   estado_vigencia: 'todas', // 'todas' | 'vigentes' | 'proximas' | 'vencidas'
 })
 const items = ref([])
+const catalogo_estados = ref([])
+const catalogo_municipios = ref([])
+const catalogo_rutas = ref([])
 const cargando = ref(false)
 const error_msg = ref('')
 const ok_msg = ref('')
@@ -77,25 +81,25 @@ function estadoVigenciaDe(exp) {
   return 'vigentes'
 }
 
-// Opciones en cascada para Experiencias
+// Catálogo completo en cascada para Experiencias (Estado -> Municipio -> Ruta -> Comercio)
 const exp_estados_opts = computed(() =>
-  opcionesUnicas(items.value, (e) => e.nombre_estado_origen)
+  [...catalogo_estados.value].sort((a, b) => a.localeCompare(b, 'es'))
 )
 
 const exp_municipios_opts = computed(() => {
   const base = filtros.estado
-    ? items.value.filter((e) => e.nombre_estado_origen === filtros.estado)
-    : items.value
-  return opcionesUnicas(base, (e) => e.nombre_municipio_origen)
+    ? catalogo_municipios.value.filter((m) => m.nombre_estado === filtros.estado)
+    : catalogo_municipios.value
+  return opcionesUnicas(base, (m) => m.nombre_municipio)
 })
 
 const exp_rutas_opts = computed(() => {
-  const base = items.value.filter((e) => {
-    if (filtros.estado && e.nombre_estado_origen !== filtros.estado) return false
-    if (filtros.municipio && e.nombre_municipio_origen !== filtros.municipio) return false
+  const base = catalogo_rutas.value.filter((r) => {
+    if (filtros.estado && r.estado !== filtros.estado) return false
+    if (filtros.municipio && r.municipio !== filtros.municipio) return false
     return true
   })
-  return opcionesUnicas(base, (e) => e.nombre_ruta)
+  return opcionesUnicas(base, (r) => r.nombre_ruta)
 })
 
 const exp_comercios_opts = computed(() => {
@@ -195,22 +199,21 @@ const filtros_com = reactive({
   municipio: '',
   categoria_comercial: '',
   nombre_ruta: '',
-  solo_rutas_fijas: false,
 })
 const comercios_ruta = ref([])
 const cargando_com = ref(false)
 const error_com = ref('')
 
-// Opciones en cascada para Comercios Aliados
+// Catálogo completo en cascada para Comercios Aliados (Estado -> Municipio -> Ruta)
 const com_estados_opts = computed(() =>
-  opcionesUnicas(comercios_ruta.value, (c) => c.nombre_estado_origen)
+  [...catalogo_estados.value].sort((a, b) => a.localeCompare(b, 'es'))
 )
 
 const com_municipios_opts = computed(() => {
   const base = filtros_com.estado
-    ? comercios_ruta.value.filter((c) => c.nombre_estado_origen === filtros_com.estado)
-    : comercios_ruta.value
-  return opcionesUnicas(base, (c) => c.nombre_municipio_origen)
+    ? catalogo_municipios.value.filter((m) => m.nombre_estado === filtros_com.estado)
+    : catalogo_municipios.value
+  return opcionesUnicas(base, (m) => m.nombre_municipio)
 })
 
 const com_categorias_opts = computed(() => {
@@ -223,13 +226,12 @@ const com_categorias_opts = computed(() => {
 })
 
 const com_rutas_opts = computed(() => {
-  const base = comercios_ruta.value.filter((c) => {
-    if (filtros_com.estado && c.nombre_estado_origen !== filtros_com.estado) return false
-    if (filtros_com.municipio && c.nombre_municipio_origen !== filtros_com.municipio) return false
-    if (filtros_com.categoria_comercial && c.categoria_comercial !== filtros_com.categoria_comercial) return false
+  const base = catalogo_rutas.value.filter((r) => {
+    if (filtros_com.estado && r.estado !== filtros_com.estado) return false
+    if (filtros_com.municipio && r.municipio !== filtros_com.municipio) return false
     return true
   })
-  return opcionesUnicas(base, (c) => c.nombre_ruta)
+  return opcionesUnicas(base, (r) => r.nombre_ruta)
 })
 
 watch(
@@ -354,6 +356,17 @@ function esDueno(exp) {
   return exp.id_usuario_comercio === id_usuario.value || exp.id_usuario_guia === id_usuario.value
 }
 
+async function cargarCatalogosFiltros() {
+  try {
+    const resp = await getCatalogos()
+    catalogo_estados.value = resp.estados || []
+    catalogo_municipios.value = resp.municipios || []
+    catalogo_rutas.value = resp.rutas || []
+  } catch {
+    // Sin bloqueo
+  }
+}
+
 async function cargarCatalogos() {
   if (!puede_gestionar.value) return
   try {
@@ -388,9 +401,7 @@ async function cargarComerciosRuta() {
   cargando_com.value = true
   error_com.value = ''
   try {
-    const resp = await getComerciosRuta({
-      solo_rutas_fijas: filtros_com.solo_rutas_fijas,
-    })
+    const resp = await getComerciosRuta()
     comercios_ruta.value = resp.items || []
     tabla_com.page.value = 1
   } catch (err) {
@@ -416,10 +427,6 @@ function limpiarFiltrosComercios() {
   filtros_com.municipio = ''
   filtros_com.categoria_comercial = ''
   filtros_com.nombre_ruta = ''
-  if (filtros_com.solo_rutas_fijas) {
-    filtros_com.solo_rutas_fijas = false
-    cargarComerciosRuta()
-  }
   tabla_com.page.value = 1
 }
 
@@ -560,7 +567,7 @@ function cambiarTab(nueva) {
 }
 
 onMounted(async () => {
-  await Promise.all([cargarCatalogos(), cargarExperiencias()])
+  await Promise.all([cargarCatalogosFiltros(), cargarCatalogos(), cargarExperiencias()])
   if (props.guia_preseleccionado && rol.value === 'comercio') {
     abrirNueva()
     form_exp.id_usuario_guia = props.guia_preseleccionado
@@ -819,7 +826,17 @@ onMounted(async () => {
               <td :colspan="puede_gestionar ? 9 : 8" class="celda-centro">Cargando experiencias...</td>
             </tr>
             <tr v-else-if="tabla_exp.paginatedRows.value.length === 0">
-              <td :colspan="puede_gestionar ? 9 : 8" class="celda-centro">No se encontraron experiencias promocionales.</td>
+              <td :colspan="puede_gestionar ? 9 : 8" class="celda-centro">
+                <div>No hay experiencias con estos parámetros de búsqueda.</div>
+                <button
+                  type="button"
+                  class="act"
+                  style="margin-top: 10px; padding: 5px 12px; font-size: 12px;"
+                  @click="limpiarFiltros"
+                >
+                  Limpiar filtros
+                </button>
+              </td>
             </tr>
             <tr v-for="exp in tabla_exp.paginatedRows.value" :key="exp.id_expprom">
               <td>
@@ -881,21 +898,13 @@ onMounted(async () => {
     <!-- TAB 2: COMERCIOS ALIADOS POR RUTA -->
     <template v-else>
       <div class="c" style="padding: 18px; margin-bottom: 18px;">
-        <div class="filtros-grid-3">
-          <div class="span-2-search">
-            <label>Búsqueda rápida</label>
-            <input
-              v-model="tabla_com.searchQuery.value"
-              type="text"
-              placeholder="Comercio, categoría, ruta, ubicación o experiencia..."
-            />
-          </div>
-          <div style="display: flex; align-items: flex-end;">
-            <label class="check-inline">
-              <input v-model="filtros_com.solo_rutas_fijas" type="checkbox" @change="cargarComerciosRuta" />
-              <span>Solo rutas fijas</span>
-            </label>
-          </div>
+        <div>
+          <label>Búsqueda rápida</label>
+          <input
+            v-model="tabla_com.searchQuery.value"
+            type="text"
+            placeholder="Comercio, categoría, ruta, ubicación o experiencia..."
+          />
         </div>
         <div class="filtros-grid-4" style="margin-top: 12px;">
           <div>
@@ -963,7 +972,17 @@ onMounted(async () => {
               <td colspan="5" class="celda-centro">Cargando comercios aliados...</td>
             </tr>
             <tr v-else-if="tabla_com.paginatedRows.value.length === 0">
-              <td colspan="5" class="celda-centro">No se encontraron comercios aliados para esos filtros.</td>
+              <td colspan="5" class="celda-centro">
+                <div>No hay comercios con estos parámetros de búsqueda.</div>
+                <button
+                  type="button"
+                  class="act"
+                  style="margin-top: 10px; padding: 5px 12px; font-size: 12px;"
+                  @click="limpiarFiltrosComercios"
+                >
+                  Limpiar filtros
+                </button>
+              </td>
             </tr>
             <tr v-for="c in tabla_com.paginatedRows.value" :key="`${c.id_usuario_comercio}-${c.id_expprom}`">
               <td>

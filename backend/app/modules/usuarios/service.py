@@ -447,6 +447,18 @@ def actualizar_perfil(
                 )
 
             if rol == "visitante":
+                if "grupo_sanguineo" in campos_enviados and data.grupo_sanguineo is not None:
+                    cur.execute(
+                        "SELECT grupo_sanguineo FROM visitante WHERE id_usuario = %s;",
+                        (id_usuario,),
+                    )
+                    fila_actual = cur.fetchone()
+                    if fila_actual and data.grupo_sanguineo != fila_actual["grupo_sanguineo"]:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="El grupo sanguíneo es un dato fijo tras el registro y no puede modificarse.",
+                        )
+
                 updates: List[str] = []
                 params: List[Any] = []
                 mapa_visitante = {
@@ -457,7 +469,6 @@ def actualizar_perfil(
                     "pais_origen": lambda v: v.strip(),
                     "idioma_origen": lambda v: v.strip(),
                     "telefono_emergencia": lambda v: v.strip(),
-                    "grupo_sanguineo": lambda v: v,
                 }
                 for campo, transform in mapa_visitante.items():
                     if campo in campos_enviados:
@@ -703,33 +714,6 @@ def listar_guias_directorio(
                     g.anios_trayectoria,
                     g.tarifa_horaria,
                     g.zona_asignada,
-                    COALESCE(
-                        ARRAY(
-                            SELECT gi.idioma
-                            FROM guia_idioma gi
-                            WHERE gi.id_usuario = g.id_usuario
-                            ORDER BY gi.idioma
-                        ),
-                        ARRAY[]::VARCHAR[]
-                    ) AS idiomas,
-                    COALESCE(
-                        ARRAY(
-                            SELECT ge.especialidad
-                            FROM guia_especialidad ge
-                            WHERE ge.id_usuario = g.id_usuario
-                            ORDER BY ge.especialidad
-                        ),
-                        ARRAY[]::VARCHAR[]
-                    ) AS especialidades,
-                    COALESCE(
-                        ARRAY(
-                            SELECT DISTINCT gar.nombre_municipio_origen
-                            FROM guia_acompana_ruta gar
-                            WHERE gar.id_usuario_guia = g.id_usuario
-                            ORDER BY gar.nombre_municipio_origen
-                        ),
-                        ARRAY[]::VARCHAR[]
-                    ) AS municipios_rutas,
                     {costo_expr}
                 FROM guia g
                 {where_sql}
@@ -739,12 +723,63 @@ def listar_guias_directorio(
                 tuple(params_select),
             )
             filas = cur.fetchall()
+
+            idiomas_map: Dict[str, List[str]] = {}
+            esp_map: Dict[str, List[str]] = {}
+            mun_map: Dict[str, set] = {}
+            rutas_map: Dict[str, set] = {}
+
+            guia_ids = [f["id_usuario"] for f in filas]
+            if guia_ids:
+                cur.execute(
+                    """
+                    SELECT id_usuario, idioma
+                    FROM guia_idioma
+                    WHERE id_usuario = ANY(%s)
+                    ORDER BY idioma;
+                    """,
+                    (guia_ids,),
+                )
+                for row in cur.fetchall():
+                    idiomas_map.setdefault(row["id_usuario"], []).append(row["idioma"])
+
+                cur.execute(
+                    """
+                    SELECT id_usuario, especialidad
+                    FROM guia_especialidad
+                    WHERE id_usuario = ANY(%s)
+                    ORDER BY especialidad;
+                    """,
+                    (guia_ids,),
+                )
+                for row in cur.fetchall():
+                    esp_map.setdefault(row["id_usuario"], []).append(row["especialidad"])
+
+                cur.execute(
+                    """
+                    SELECT id_usuario_guia, nombre_municipio_origen, nombre_ruta
+                    FROM guia_acompana_ruta
+                    WHERE id_usuario_guia = ANY(%s);
+                    """,
+                    (guia_ids,),
+                )
+                for row in cur.fetchall():
+                    gid = row["id_usuario_guia"]
+                    if row["nombre_municipio_origen"] is not None:
+                        mun_map.setdefault(gid, set()).add(row["nombre_municipio_origen"])
+                    if row["nombre_ruta"] is not None:
+                        rutas_map.setdefault(gid, set()).add(row["nombre_ruta"])
     except psycopg2.Error as exc:
         raise _traducir_error_pg(exc)
 
     items = []
     for f in filas:
         item = _serializar_fila(dict(f))
+        gid = item["id_usuario"]
+        item["idiomas"] = idiomas_map.get(gid, [])
+        item["especialidades"] = esp_map.get(gid, [])
+        item["municipios_rutas"] = sorted(mun_map.get(gid, set()))
+        item["rutas_asignadas"] = sorted(rutas_map.get(gid, set()))
         items.append(item)
 
     return {
@@ -770,19 +805,7 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
                         WHEN rd.nombre_ruta IS NOT NULL THEN 'dinamica'
                         ELSE 'general'
                     END AS tipo_ruta,
-                    r.duracion_estimada,
-                    COALESCE(
-                        ARRAY(
-                            SELECT ri.id_hito
-                            FROM ruta_incluye ri
-                            WHERE ri.nombre_ruta = r.nombre
-                              AND ri.nombre_estado_origen = r.nombre_estado_origen
-                              AND ri.nombre_municipio_origen = r.nombre_municipio_origen
-                              AND ri.id_hito IS NOT NULL
-                            ORDER BY ri.orden
-                        ),
-                        ARRAY[]::INTEGER[]
-                    ) AS hitos_ids
+                    r.duracion_estimada
                 FROM ruta r
                 LEFT JOIN ruta_fija rf
                     ON rf.nombre_ruta = r.nombre
@@ -799,6 +822,21 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
 
             cur.execute(
                 """
+                SELECT nombre_ruta, nombre_estado_origen, nombre_municipio_origen, id_hito
+                FROM ruta_incluye
+                WHERE id_hito IS NOT NULL
+                ORDER BY orden;
+                """
+            )
+            hitos_ruta_map: Dict[tuple, List[int]] = {}
+            for row in cur.fetchall():
+                clave = (row["nombre_ruta"], row["nombre_estado_origen"], row["nombre_municipio_origen"])
+                hitos_ruta_map.setdefault(clave, []).append(row["id_hito"])
+            for r in rutas:
+                r["hitos_ids"] = hitos_ruta_map.get((r["nombre_ruta"], r["estado"], r["municipio"]), [])
+
+            cur.execute(
+                """
                 SELECT
                     h.id_hito,
                     h.nombre,
@@ -806,14 +844,7 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
                     h.libre_acceso,
                     h.hora_apertura,
                     h.hora_cierre,
-                    EXISTS (
-                        SELECT 1
-                        FROM experiencia_engloba_hito eh
-                        JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
-                        WHERE eh.id_hito = h.id_hito
-                          AND ep.fecha_activacion <= CURRENT_DATE
-                          AND ep.fecha_vencimiento >= CURRENT_DATE
-                    ) AS tiene_experiencia_vigente
+                    fn_hito_tiene_experiencia_vigente(h.id_hito) AS tiene_experiencia_vigente
                 FROM hito_turistico h
                 ORDER BY h.nombre;
                 """
@@ -837,6 +868,24 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
                 """
             )
             guias = [_serializar_fila(dict(g)) for g in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT nombre_estado
+                FROM estado
+                ORDER BY nombre_estado;
+                """
+            )
+            estados = [r["nombre_estado"] for r in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT nombre_municipio, nombre_estado
+                FROM municipio
+                ORDER BY nombre_municipio, nombre_estado;
+                """
+            )
+            municipios = [_serializar_fila(dict(m)) for m in cur.fetchall()]
     except psycopg2.Error as exc:
         raise _traducir_error_pg(exc)
 
@@ -845,6 +894,8 @@ def obtener_catalogos(conn) -> Dict[str, Any]:
         "hitos": hitos,
         "comercios": comercios,
         "guias": guias,
+        "estados": estados,
+        "municipios": municipios,
     }
 
 

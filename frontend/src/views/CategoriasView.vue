@@ -4,6 +4,7 @@
 // y no se puede borrar una categoría que algún hito use.
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import {
   obtener_categorias, crear_categoria, actualizar_categoria, eliminar_categoria
 } from '../services/modulo1_api.js'
@@ -26,11 +27,13 @@ const modo_formulario = ref('nuevo') // 'nuevo' | 'editar'
 const nombre_editando = ref(null)
 const formulario_categoria = ref({ nombre_categoria: '', descripcion: '' })
 
+// La búsqueda se elige de la lista de categorías existentes
+const opciones_busqueda_categorias = computed(() =>
+  lista_categorias.value.map((c) => ({ valor: c.nombre_categoria, etiqueta: c.nombre_categoria, detalle: c.descripcion || '' })))
+
 const categorias_filtradas = computed(() => {
-  const q = busqueda_texto.value.trim().toLowerCase()
-  if (!q) return lista_categorias.value
-  return lista_categorias.value.filter((c) =>
-    c.nombre_categoria.toLowerCase().includes(q) || (c.descripcion || '').toLowerCase().includes(q))
+  if (!busqueda_texto.value) return lista_categorias.value
+  return lista_categorias.value.filter((c) => c.nombre_categoria === busqueda_texto.value)
 })
 
 function mostrar_alerta(texto, color = 'ok') {
@@ -121,7 +124,7 @@ async function eliminar_categoria_boton(c) {
       <div>
         <div class="c" style="margin-bottom: 16px;">
           <label>Búsqueda</label>
-          <input v-model="busqueda_texto" type="text" placeholder="Nombre o descripción…" />
+          <SelectorLista v-model="busqueda_texto" :opciones="opciones_busqueda_categorias" placeholder="Elegir categoría…" />
         </div>
         <div class="c" style="padding: 0; overflow: hidden;">
           <table>

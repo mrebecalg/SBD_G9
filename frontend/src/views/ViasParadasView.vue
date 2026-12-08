@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import TablePagination from '../components/TablePagination.vue'
 import { useDataTable } from '../composables/useDataTable.js'
 import {
@@ -43,6 +44,7 @@ const lista_vias = ref([])
 const cargando_vias = ref(false)
 const {
   searchQuery: busqueda_vias,
+  searchOptions: opciones_busqueda_vias,
   page: pagina_vias,
   pageSize: tamano_vias,
   totalItems: total_vias,
@@ -54,6 +56,7 @@ const {
   sortIndicator: ind_vias,
 } = useDataTable(lista_vias, {
   searchFields: ['nombre', 'tipo', 'tipo_terreno', 'estado', (v) => (v.modos_transporte || []).join(' ')],
+  optionFields: ['nombre', 'tipo', 'tipo_terreno', 'estado', (v) => v.modos_transporte || []],
   initialSortKey: 'nombre',
   initialPageSize: 5,
 })
@@ -165,6 +168,7 @@ const lista_paradas = ref([])
 const cargando_paradas = ref(false)
 const {
   searchQuery: busqueda_paradas,
+  searchOptions: opciones_busqueda_paradas,
   page: pagina_paradas,
   pageSize: tamano_paradas,
   totalItems: total_paradas,
@@ -438,12 +442,7 @@ onMounted(async () => {
             </button>
           </div>
           <div style="padding: 0 20px 10px;">
-            <input
-              v-model="busqueda_vias"
-              type="text"
-              placeholder="Buscar vía, tipo, terreno, modo..."
-              style="width: 100%; padding: 7px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
-            />
+            <SelectorLista v-model="busqueda_vias" :opciones="opciones_busqueda_vias" placeholder="Elegir de la lista: vía, tipo, terreno, modo" compacto />
           </div>
           <table>
             <thead>
@@ -576,12 +575,7 @@ onMounted(async () => {
             </button>
           </div>
           <div style="padding: 0 20px 10px;">
-            <input
-              v-model="busqueda_paradas"
-              type="text"
-              placeholder="Buscar código, parada, modalidad, vía..."
-              style="width: 100%; padding: 7px 10px; font-size: 12px; border: 1px solid #d5c8b8; border-radius: 6px;"
-            />
+            <SelectorLista v-model="busqueda_paradas" :opciones="opciones_busqueda_paradas" placeholder="Elegir de la lista: código, parada, modalidad, vía" compacto />
           </div>
           <table>
             <thead>

@@ -3,8 +3,9 @@
 // backend/modulo1: filtros, orden por columna y paginado se resuelven en la API.
 import { ref, computed, onMounted, watch } from 'vue'
 import FrameShell from '../components/FrameShell.vue'
+import SelectorLista from '../components/SelectorLista.vue'
 import {
-  obtener_hitos, eliminar_hito, obtener_categorias, obtener_estados,
+  obtener_hitos, obtener_todos_los_hitos, eliminar_hito, obtener_categorias, obtener_estados,
   ESTADOS_OPERATIVOS_HITO, info_estado_operativo
 } from '../services/modulo1_api.js'
 
@@ -28,6 +29,8 @@ const lista_categorias = ref([])
 const lista_estados = ref([])
 
 const busqueda_texto_filtro = ref('')
+// Opciones del buscador: todos los hitos y sus parroquias, para elegir de la lista
+const opciones_busqueda_hitos = ref([])
 const categoria_seleccionada_filtro = ref('Todas')
 const estado_operativo_filtro = ref('Todos')
 const region_seleccionada_filtro = ref('Todos')
@@ -67,8 +70,23 @@ function mostrar_alerta(texto, color = 'ok') {
   if (color === 'ok') setTimeout(() => { mensaje_alerta.value = '' }, 3000)
 }
 
+// Trae los nombres de todos los hitos para la lista del buscador
+async function cargar_opciones_busqueda() {
+  const hitos = await obtener_todos_los_hitos()
+  const parroquias = [...new Set(hitos.map((h) => h.nombre_parroquia).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))
+  opciones_busqueda_hitos.value = [
+    ...hitos.map((h) => ({
+      valor: h.nombre,
+      etiqueta: h.nombre,
+      detalle: [h.nombre_parroquia, h.nombre_estado].filter(Boolean).join(' · ')
+    })),
+    ...parroquias.map((p) => ({ valor: p, etiqueta: p, detalle: 'Parroquia (todos sus hitos)' }))
+  ]
+}
+
 onMounted(async () => {
   cargar_hitos()
+  cargar_opciones_busqueda().catch((e) => mostrar_alerta(`No se pudo cargar la lista de búsqueda: ${e.message}`, 'err'))
   try {
     const [cats, estados] = await Promise.all([obtener_categorias(), obtener_estados()])
     lista_categorias.value = cats
@@ -177,10 +195,10 @@ function texto_ubicacion(h) {
       <div class="g4">
         <div>
           <label>Búsqueda</label>
-          <input
+          <SelectorLista
             v-model="busqueda_texto_filtro"
-            type="text"
-            placeholder="Nombre, parroquia o categoría…"
+            :opciones="opciones_busqueda_hitos"
+            placeholder="Elegir hito o parroquia…"
           />
         </div>
         <div>
