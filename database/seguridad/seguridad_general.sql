@@ -187,3 +187,30 @@ CREATE POLICY pol_evaluacion_visitante ON public.evaluacion
 DROP POLICY IF EXISTS pol_evaluacion_lectura ON public.evaluacion;
 CREATE POLICY pol_evaluacion_lectura ON public.evaluacion
   FOR SELECT TO rol_guia, rol_comercio, rol_institucion USING (true);
+
+-- ============================================================================
+-- CUENTAS (usuarios con LOGIN) Y PRIVILEGIOS DE SISTEMA
+-- ============================================================================
+
+-- Una cuenta por rol. Se crean sin contraseña: se le pone en Supabase con
+-- ALTER ROLE <cuenta> PASSWORD '...'; (no se guarda en el repositorio).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cta_dba_rutas') THEN CREATE ROLE cta_dba_rutas WITH LOGIN CREATEROLE CONNECTION LIMIT 2; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cta_visitante') THEN CREATE ROLE cta_visitante WITH LOGIN CONNECTION LIMIT 5; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cta_guia') THEN CREATE ROLE cta_guia WITH LOGIN CONNECTION LIMIT 5; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cta_comercio') THEN CREATE ROLE cta_comercio WITH LOGIN CONNECTION LIMIT 5; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cta_institucion') THEN CREATE ROLE cta_institucion WITH LOGIN CONNECTION LIMIT 5; END IF;
+END $$;
+
+-- Cada cuenta recibe los privilegios de su rol
+GRANT rol_dba_rutas   TO cta_dba_rutas;
+GRANT rol_visitante   TO cta_visitante;
+GRANT rol_guia        TO cta_guia;
+GRANT rol_comercio    TO cta_comercio;
+GRANT rol_institucion TO cta_institucion;
+
+-- Privilegios de sistema: conectarse a la base y, solo el DBA, crear objetos
+GRANT CONNECT ON DATABASE postgres TO rol_dba_rutas, rol_visitante, rol_guia, rol_comercio, rol_institucion;
+GRANT USAGE ON SCHEMA public TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+GRANT CREATE ON SCHEMA public TO rol_dba_rutas;
