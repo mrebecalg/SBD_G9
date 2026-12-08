@@ -46,4 +46,5 @@ Los reportes en PDF se generan y descargan directamente desde la propia aplicaci
    java -version
    
 2. Descargar librerías de JasperReports 7: si las dependencias aún no están descargadas localmente, ejecuta:
-powershell -ExecutionPolicy Bypass -File reportes\generador\descargar_librerias.ps1
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File reportes\generador\descargar_librerias.ps1
