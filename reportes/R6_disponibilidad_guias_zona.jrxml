@@ -13,47 +13,31 @@
 	</parameter>
 	<query language="sql"><![CDATA[-- Disponibilidad de guías certificados por zona.
 -- Por privacidad, no se proyectan id_usuario, RTN ni número de licencia.
-WITH guias_base AS (
-    SELECT COALESCE(NULLIF(BTRIM(COALESCE(g.nombre, '') || ' ' || COALESCE(g.apellido, '')), ''), 'Sin datos') AS nombre_completo,
-           COALESCE(NULLIF(BTRIM(g.zona_asignada), ''), 'Sin zona asignada') AS zona_asignada,
-           COALESCE(NULLIF(BTRIM(g.acreditacion_oficial), ''), 'Sin datos') AS acreditacion_oficial,
-           COALESCE(g.anios_trayectoria, 0) AS anios_trayectoria,
-           COALESCE(g.tarifa_horaria, 0) AS tarifa_horaria,
-           COALESCE(
-               (SELECT STRING_AGG(DISTINCT gi.idioma, ', ' ORDER BY gi.idioma)
-                  FROM guia_idioma gi
-                 WHERE gi.id_usuario = g.id_usuario),
-               'Sin datos'
-           ) AS idiomas,
-           COALESCE(
-               (SELECT STRING_AGG(DISTINCT ge.especialidad, ', ' ORDER BY ge.especialidad)
-                  FROM guia_especialidad ge
-                 WHERE ge.id_usuario = g.id_usuario),
-               'Sin datos'
-           ) AS especialidades,
-           COALESCE(
-               (SELECT STRING_AGG(DISTINCT gar.nombre_ruta, ', ' ORDER BY gar.nombre_ruta)
-                  FROM guia_acompana_ruta gar
-                 WHERE gar.id_usuario_guia = g.id_usuario),
-               'Sin rutas asignadas'
-           ) AS rutas_asignadas
-      FROM guia g
-)
-SELECT nombre_completo,
-       zona_asignada,
-       acreditacion_oficial,
-       anios_trayectoria,
-       tarifa_horaria,
-       idiomas,
-       especialidades,
-       rutas_asignadas
-  FROM guias_base
+SELECT COALESCE(NULLIF(BTRIM(COALESCE(g.nombre, '') || ' ' || COALESCE(g.apellido, '')), ''), 'Sin datos') AS nombre_completo,
+       COALESCE(NULLIF(BTRIM(g.zona_asignada), ''), 'Sin zona asignada') AS zona_asignada,
+       COALESCE(NULLIF(BTRIM(g.acreditacion_oficial), ''), 'Sin datos') AS acreditacion_oficial,
+       COALESCE(g.anios_trayectoria, 0) AS anios_trayectoria,
+       COALESCE(g.tarifa_horaria, 0) AS tarifa_horaria,
+       COALESCE(STRING_AGG(DISTINCT gi.idioma, ', ' ORDER BY gi.idioma), 'Sin datos') AS idiomas,
+       COALESCE(STRING_AGG(DISTINCT ge.especialidad, ', ' ORDER BY ge.especialidad), 'Sin datos') AS especialidades,
+       COALESCE(STRING_AGG(DISTINCT gar.nombre_ruta, ', ' ORDER BY gar.nombre_ruta), 'Sin rutas asignadas') AS rutas_asignadas
+  FROM guia g
+  LEFT JOIN guia_idioma gi ON gi.id_usuario = g.id_usuario
+  LEFT JOIN guia_especialidad ge ON ge.id_usuario = g.id_usuario
+  LEFT JOIN guia_acompana_ruta gar ON gar.id_usuario_guia = g.id_usuario
  WHERE (CAST($P{P_ESTADO} AS varchar) IS NULL
-        OR translate(lower(zona_asignada), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
-   AND (CAST($P{P_IDIOMA} AS varchar) IS NULL
-        OR translate(lower(idiomas), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_IDIOMA}), 'áéíóúü', 'aeiouu') || '%')
+        OR translate(lower(COALESCE(g.zona_asignada, '')), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESTADO}), 'áéíóúü', 'aeiouu') || '%')
+ GROUP BY g.id_usuario,
+          g.nombre,
+          g.apellido,
+          g.zona_asignada,
+          g.acreditacion_oficial,
+          g.anios_trayectoria,
+          g.tarifa_horaria
+HAVING (CAST($P{P_IDIOMA} AS varchar) IS NULL
+        OR translate(lower(COALESCE(STRING_AGG(DISTINCT gi.idioma, ', '), '')), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_IDIOMA}), 'áéíóúü', 'aeiouu') || '%')
    AND (CAST($P{P_ESPECIALIDAD} AS varchar) IS NULL
-        OR translate(lower(especialidades), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESPECIALIDAD}), 'áéíóúü', 'aeiouu') || '%')
+        OR translate(lower(COALESCE(STRING_AGG(DISTINCT ge.especialidad, ', '), '')), 'áéíóúü', 'aeiouu') LIKE '%' || translate(lower($P{P_ESPECIALIDAD}), 'áéíóúü', 'aeiouu') || '%')
  ORDER BY zona_asignada, nombre_completo]]></query>
 	<field name="nombre_completo" class="java.lang.String"/>
 	<field name="zona_asignada" class="java.lang.String"/>

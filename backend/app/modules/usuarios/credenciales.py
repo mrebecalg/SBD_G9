@@ -487,14 +487,7 @@ def listar_hitos_reservables(
                     h.nombre_estado,
                     h.nombre_municipio,
                     h.nombre_parroquia,
-                    EXISTS (
-                        SELECT 1
-                        FROM experiencia_engloba_hito eh
-                        JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
-                        WHERE eh.id_hito = h.id_hito
-                          AND ep.fecha_activacion <= %s
-                          AND ep.fecha_vencimiento >= %s
-                    ) AS tiene_experiencia_vigente,
+                    fn_hito_tiene_experiencia_vigente(h.id_hito) AS tiene_experiencia_vigente,
                     (h.libre_acceso IS TRUE) AS solo_con_experiencia
                 FROM hito_turistico h
                 WHERE LOWER(h.estado) = 'disponible'
@@ -512,7 +505,7 @@ def listar_hitos_reservables(
                   {extra_sql}
                 ORDER BY h.nombre;
                 """,
-                tuple([hoy, hoy, hoy, hoy] + params_extra),
+                tuple([hoy, hoy] + params_extra),
             )
             filas = cur.fetchall()
     except psycopg2.Error as exc:
@@ -537,23 +530,7 @@ def experiencias_vigentes_por_hito(
                     ep.titulo,
                     fn_precio_neto_experiencia(ep.id_expprom) AS precio_neto,
                     ep.porcentaje_descuento,
-                    GREATEST(
-                        0,
-                        ep.cupo_maximo - COALESCE(
-                            (
-                                SELECT SUM(cr.numero_beneficiarios)
-                                FROM credencial cr
-                                WHERE cr.fecha_visita = %s
-                                  AND cr.estado IN ('emitido', 'canjeado')
-                                  AND cr.id_hito IN (
-                                      SELECT eh2.id_hito
-                                      FROM experiencia_engloba_hito eh2
-                                      WHERE eh2.id_expprom = ep.id_expprom
-                                  )
-                            ),
-                            0
-                        )
-                    ) AS cupos_disponibles_hoy,
+                    fn_cupos_disponibles_hoy(ep.id_expprom, %s) AS cupos_disponibles_hoy,
                     ep.id_usuario_comercio AS id_comercio,
                     c.razon_social AS razon_social_comercio,
                     ep.id_usuario_guia AS id_guia,
