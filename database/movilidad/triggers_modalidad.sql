@@ -3,7 +3,7 @@
 -- Hecho por Ariana Figuera
 
 -- =====================================================================
--- Secuencia única y consecutiva en ruta_incluye (orden >= 1)
+-- Secuencia única y consecutiva en ruta_incluye
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_tg_ruta_incluye_orden()
 RETURNS trigger
@@ -35,7 +35,7 @@ CREATE TRIGGER tg_ruta_incluye_orden
     FOR EACH ROW EXECUTE FUNCTION public.fn_tg_ruta_incluye_orden();
 
 -- =====================================================================
--- Longitud mínima (>= 2) y no romper secuencia al borrar
+-- Longitud mínima y no romper secuencia al borrar
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_tg_ruta_incluye_min_nodos()
 RETURNS trigger
@@ -70,7 +70,7 @@ CREATE TRIGGER tg_ruta_incluye_min_nodos
     FOR EACH ROW EXECUTE FUNCTION public.fn_tg_ruta_incluye_min_nodos();
 
 -- =====================================================================
--- Origen territorial de la ruta (orden = 1 si es hito)
+-- Origen territorial de la ruta 
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_tg_ruta_incluye_origen()
 RETURNS trigger
@@ -296,7 +296,7 @@ CREATE TRIGGER tg_ruta_dinamica_disjunta
     FOR EACH ROW EXECUTE FUNCTION public.fn_tg_ruta_dinamica_disjunta();
 
 -- =====================================================================
--- Preferencia de transporte obligatoria en ruta_dinamica
+-- Preferencia de transporte 
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_tg_dinamica_pref_minima()
 RETURNS trigger
@@ -444,8 +444,7 @@ CREATE TRIGGER tg_incidencia_validar
 
 
 -- =====================================================================
--- Monitor de Transbordo Seguro: bloqueo automático de paradas cuando su
--- vía pasa a 'cierre total'
+-- Monitor de Transbordo Seguro
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.fn_tg_via_cierre_bloquea_paradas()
 RETURNS trigger
