@@ -1,7 +1,7 @@
 -- Autor: María Rebeca López
--- Modulo: Credenciales (Ajuste a hora local America/Caracas sin desfase UTC)
+-- Ajuste de hora local en funciones y procedimientos de credenciales
 
--- 1. Trigger de reglas de credencial usando fecha local de Venezuela
+-- Función: fn_chk_credencial_reglas
 CREATE OR REPLACE FUNCTION fn_chk_credencial_reglas()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -66,7 +66,7 @@ BEGIN
 END;
 $$;
 
--- 2. Funcion de verificacion usando siempre p_fecha_hora recibido (fallback America/Caracas)
+-- Función: fn_verificar_credencial
 CREATE OR REPLACE FUNCTION fn_verificar_credencial(
     p_codigo VARCHAR,
     p_fecha_hora TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'America/Caracas')
@@ -151,7 +151,7 @@ BEGIN
 END;
 $$;
 
--- 3. Procedimiento de canje usando siempre p_fecha_hora_canje recibido (fallback America/Caracas)
+-- Procedimiento: sp_canjear_credencial
 CREATE OR REPLACE PROCEDURE sp_canjear_credencial(
     p_codigo VARCHAR(40),
     p_id_validador VARCHAR(100),

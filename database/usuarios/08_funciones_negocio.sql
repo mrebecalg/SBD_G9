@@ -1,7 +1,7 @@
 -- Autor: María Rebeca López
--- Modulo: Usuarios, Ofertas Promocionales, Credenciales y Evaluaciones (Funciones de negocio)
+-- Funciones de negocio del módulo de usuarios, ofertas, credenciales y evaluaciones
 
--- 1. Obtener el rol de un usuario a partir de sus subclases
+-- Función: fn_obtener_rol_usuario
 CREATE OR REPLACE FUNCTION fn_obtener_rol_usuario(p_id_usuario VARCHAR)
 RETURNS VARCHAR
 LANGUAGE plpgsql
@@ -22,7 +22,7 @@ BEGIN
 END;
 $$;
 
--- 2. Calcular el costo de contratacion de un guia por cantidad de horas
+-- Función: fn_calcular_costo_guia
 CREATE OR REPLACE FUNCTION fn_calcular_costo_guia(p_id_guia VARCHAR, p_horas NUMERIC)
 RETURNS NUMERIC
 LANGUAGE plpgsql
@@ -48,7 +48,7 @@ BEGIN
 END;
 $$;
 
--- 3. Calcular el precio neto de una experiencia promocional aplicando su descuento
+-- Función: fn_precio_neto_experiencia
 CREATE OR REPLACE FUNCTION fn_precio_neto_experiencia(p_id_expprom INTEGER)
 RETURNS NUMERIC
 LANGUAGE plpgsql
@@ -71,7 +71,7 @@ BEGIN
 END;
 $$;
 
--- 4. Listar promociones vigentes para una ruta en una fecha determinada
+-- Función: fn_promociones_vigentes_ruta
 CREATE OR REPLACE FUNCTION fn_promociones_vigentes_ruta(
     p_nombre_ruta VARCHAR,
     p_estado VARCHAR,
@@ -125,7 +125,7 @@ BEGIN
 END;
 $$;
 
--- 5. Verificar autenticidad y aptitud de canje de una credencial digital
+-- Función: fn_verificar_credencial
 CREATE OR REPLACE FUNCTION fn_verificar_credencial(
     p_codigo VARCHAR,
     p_fecha_hora TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -207,7 +207,7 @@ BEGIN
 END;
 $$;
 
--- 6. Resumen estadistico de evaluaciones verificadas para una ruta
+-- Función: fn_resumen_evaluaciones_ruta
 CREATE OR REPLACE FUNCTION fn_resumen_evaluaciones_ruta(
     p_nombre_ruta VARCHAR,
     p_estado VARCHAR,
@@ -237,7 +237,7 @@ BEGIN
 END;
 $$;
 
--- 7. Resumen estadistico de evaluaciones verificadas para un hito turistico
+-- Función: fn_resumen_evaluaciones_hito
 CREATE OR REPLACE FUNCTION fn_resumen_evaluaciones_hito(p_id_hito INTEGER)
 RETURNS TABLE (
     total_evaluaciones BIGINT,
@@ -258,5 +258,60 @@ BEGIN
     FROM evaluacion e
     WHERE e.recorrido_verificado = TRUE
       AND e.id_hito = p_id_hito;
+END;
+$$;
+
+-- Función: fn_cupos_disponibles_hoy
+CREATE OR REPLACE FUNCTION fn_cupos_disponibles_hoy(
+    p_id_expprom INTEGER,
+    p_fecha DATE DEFAULT CURRENT_DATE
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    v_cupo_maximo INTEGER;
+    v_ocupados INTEGER;
+BEGIN
+    SELECT ep.cupo_maximo
+    INTO v_cupo_maximo
+    FROM experiencia_promocional ep
+    WHERE ep.id_expprom = p_id_expprom;
+
+    IF NOT FOUND THEN
+        RETURN 0;
+    END IF;
+
+    SELECT COALESCE(SUM(cr.numero_beneficiarios), 0)::INTEGER
+    INTO v_ocupados
+    FROM credencial cr
+    JOIN experiencia_engloba_hito eh ON eh.id_hito = cr.id_hito
+    WHERE eh.id_expprom = p_id_expprom
+      AND cr.fecha_visita = COALESCE(p_fecha, CURRENT_DATE)
+      AND cr.estado IN ('emitido', 'canjeado');
+
+    RETURN GREATEST(0, v_cupo_maximo - v_ocupados);
+END;
+$$;
+
+-- Función: fn_hito_tiene_experiencia_vigente
+CREATE OR REPLACE FUNCTION fn_hito_tiene_experiencia_vigente(p_id_hito INTEGER)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    v_vigente BOOLEAN := FALSE;
+BEGIN
+    SELECT (COUNT(*) > 0)
+    INTO v_vigente
+    FROM experiencia_engloba_hito eh
+    JOIN experiencia_promocional ep ON ep.id_expprom = eh.id_expprom
+    WHERE eh.id_hito = p_id_hito
+      AND ep.fecha_activacion <= CURRENT_DATE
+      AND ep.fecha_vencimiento >= CURRENT_DATE;
+
+    RETURN COALESCE(v_vigente, FALSE);
 END;
 $$;

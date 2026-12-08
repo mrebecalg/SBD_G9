@@ -1,6 +1,5 @@
 -- Autor: María Rebeca López
-
--- LIMPIEZA
+-- Triggers y procedimientos almacenados de usuarios
 
 DROP TRIGGER IF EXISTS trg_disyuncion_visitante ON visitante;
 DROP TRIGGER IF EXISTS trg_disyuncion_institucion ON institucion;
@@ -30,8 +29,7 @@ DROP PROCEDURE IF EXISTS sp_registrar_institucion;
 DROP PROCEDURE IF EXISTS sp_registrar_guia;
 DROP PROCEDURE IF EXISTS sp_registrar_comercio;
 
--- DISYUNCION Y TOTALIDAD DE USUARIO Y VALIDADOR
-
+-- Función: fn_chk_disyuncion_usuario
 CREATE OR REPLACE FUNCTION fn_chk_disyuncion_usuario()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -96,7 +94,7 @@ CREATE TRIGGER trg_disyuncion_validador
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_disyuncion_usuario();
 
--- TOTALIDAD DE USUARIO
+-- Función: fn_chk_totalidad_usuario
 CREATE OR REPLACE FUNCTION fn_chk_totalidad_usuario()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -155,7 +153,7 @@ CREATE CONSTRAINT TRIGGER trg_totalidad_usuario_del_comercio
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_totalidad_usuario();
 
--- TOTALIDAD DE VALIDADOR
+-- Función: fn_chk_totalidad_validador
 CREATE OR REPLACE FUNCTION fn_chk_totalidad_validador()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -200,8 +198,7 @@ CREATE CONSTRAINT TRIGGER trg_totalidad_validador_del_comercio
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_totalidad_validador();
 
--- DISYUNCION DE RIF
-
+-- Función: fn_chk_disyuncion_rif
 CREATE OR REPLACE FUNCTION fn_chk_disyuncion_rif()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -233,8 +230,7 @@ CREATE TRIGGER trg_disyuncion_rif_institucion
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_disyuncion_rif();
 
--- IDIOMAS Y ESPECIALIDADES DEL GUIA
-
+-- Función: fn_chk_guia_idiomas_especialidades
 CREATE OR REPLACE FUNCTION fn_chk_guia_idiomas_especialidades()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -289,8 +285,7 @@ CREATE CONSTRAINT TRIGGER trg_guia_min_idiomas_esp_especialidad
     FOR EACH ROW
     EXECUTE FUNCTION fn_chk_guia_idiomas_especialidades();
 
--- PROCEDIMIENTOS ALMACENADOS
-
+-- Procedimiento: sp_registrar_visitante
 CREATE OR REPLACE PROCEDURE sp_registrar_visitante(
     p_documento_identidad VARCHAR(100),
     p_contrasena VARCHAR(255),
@@ -349,6 +344,7 @@ BEGIN
 END;
 $$;
 
+-- Procedimiento: sp_registrar_institucion
 CREATE OR REPLACE PROCEDURE sp_registrar_institucion(
     p_rif VARCHAR(20),
     p_contrasena VARCHAR(255),
@@ -382,6 +378,7 @@ BEGIN
 END;
 $$;
 
+-- Procedimiento: sp_registrar_guia
 CREATE OR REPLACE PROCEDURE sp_registrar_guia(
     p_rtn VARCHAR(50),
     p_licencia VARCHAR(50),
@@ -452,6 +449,7 @@ BEGIN
 END;
 $$;
 
+-- Procedimiento: sp_registrar_comercio
 CREATE OR REPLACE PROCEDURE sp_registrar_comercio(
     p_rif VARCHAR(20),
     p_contrasena VARCHAR(255),

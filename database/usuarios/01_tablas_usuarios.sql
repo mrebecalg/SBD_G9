@@ -1,5 +1,5 @@
--- Autor: María Rebeca Lopez
--- Modulo: Usuarios
+-- Autor: María Rebeca López
+-- Tablas del módulo de usuarios
 
 DROP TABLE IF EXISTS comercio CASCADE;
 DROP TABLE IF EXISTS guia_especialidad CASCADE;
@@ -11,23 +11,25 @@ DROP TABLE IF EXISTS visitante CASCADE;
 DROP TABLE IF EXISTS validador CASCADE;
 DROP TABLE IF EXISTS usuario CASCADE;
 
--- TABLA USUARIO
+-- Tabla: usuario
 CREATE TABLE usuario (
-    id_usuario VARCHAR(100) PRIMARY KEY,
-    contrasena VARCHAR(255) NOT NULL
+    id_usuario VARCHAR(100) NOT NULL,
+    contrasena VARCHAR(255) NOT NULL,
+    CONSTRAINT pk_usuario PRIMARY KEY (id_usuario)
 );
 
--- TABLA VALIDADOR
+-- Tabla: validador
 CREATE TABLE validador (
-    id_usuario VARCHAR(100) PRIMARY KEY,
+    id_usuario VARCHAR(100) NOT NULL,
+    CONSTRAINT pk_validador PRIMARY KEY (id_usuario),
     CONSTRAINT fk_validador_usuario
         FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE
 );
 
--- TABLA VISITANTE
+-- Tabla: visitante
 CREATE TABLE visitante (
-    id_usuario VARCHAR(100) PRIMARY KEY,
-    documento_identidad VARCHAR(100) NOT NULL UNIQUE,
+    id_usuario VARCHAR(100) NOT NULL,
+    documento_identidad VARCHAR(100) NOT NULL,
     nombre VARCHAR(80) NOT NULL,
     segundo_nombre VARCHAR(80),
     apellido VARCHAR(80) NOT NULL,
@@ -36,6 +38,8 @@ CREATE TABLE visitante (
     idioma_origen VARCHAR(60) NOT NULL,
     telefono_emergencia VARCHAR(30) NOT NULL,
     grupo_sanguineo VARCHAR(3) NOT NULL,
+    CONSTRAINT pk_visitante PRIMARY KEY (id_usuario),
+    CONSTRAINT ak_visitante_documento_identidad UNIQUE (documento_identidad),
     CONSTRAINT fk_visitante_usuario
         FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE,
     CONSTRAINT chk_visitante_grupo_sanguineo
@@ -44,23 +48,26 @@ CREATE TABLE visitante (
         CHECK (id_usuario = documento_identidad)
 );
 
--- TABLA VISITANTE_ACCESIBILIDAD
+-- Tabla: visitante_accesibilidad
 CREATE TABLE visitante_accesibilidad (
     id_usuario VARCHAR(100) NOT NULL,
     accesibilidad VARCHAR(100) NOT NULL,
-    PRIMARY KEY (id_usuario, accesibilidad),
+    CONSTRAINT pk_visitante_accesibilidad PRIMARY KEY (id_usuario, accesibilidad),
     CONSTRAINT fk_visitante_accesibilidad_visitante
         FOREIGN KEY (id_usuario) REFERENCES visitante (id_usuario) ON DELETE CASCADE
 );
 
--- TABLA INSTITUCION
+-- Tabla: institucion
 CREATE TABLE institucion (
-    id_usuario VARCHAR(100) PRIMARY KEY,
-    rif VARCHAR(20) NOT NULL UNIQUE,
-    denominacion_oficial VARCHAR(150) NOT NULL UNIQUE,
+    id_usuario VARCHAR(100) NOT NULL,
+    rif VARCHAR(20) NOT NULL,
+    denominacion_oficial VARCHAR(150) NOT NULL,
     nivel_territorial VARCHAR(20) NOT NULL,
     funcionario_enlace VARCHAR(120) NOT NULL,
     decreto_adscripcion VARCHAR(150) NOT NULL,
+    CONSTRAINT pk_institucion PRIMARY KEY (id_usuario),
+    CONSTRAINT ak_institucion_rif UNIQUE (rif),
+    CONSTRAINT ak_institucion_denominacion_oficial UNIQUE (denominacion_oficial),
     CONSTRAINT fk_institucion_usuario
         FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON DELETE CASCADE,
     CONSTRAINT chk_institucion_nivel_territorial
@@ -69,15 +76,16 @@ CREATE TABLE institucion (
         CHECK (id_usuario = rif)
 );
 
--- TABLA GUIA
+-- Tabla: guia
 CREATE TABLE guia (
-    id_usuario VARCHAR(100) PRIMARY KEY,
+    id_usuario VARCHAR(100) NOT NULL,
     rtn VARCHAR(50) NOT NULL,
     licencia VARCHAR(50) NOT NULL,
     acreditacion_oficial VARCHAR(150) NOT NULL,
     anios_trayectoria INTEGER NOT NULL,
     tarifa_horaria NUMERIC(10,2) NOT NULL,
     zona_asignada VARCHAR(120) NOT NULL,
+    CONSTRAINT pk_guia PRIMARY KEY (id_usuario),
     CONSTRAINT fk_guia_validador
         FOREIGN KEY (id_usuario) REFERENCES validador (id_usuario) ON DELETE CASCADE,
     CONSTRAINT uq_guia_rtn_licencia
@@ -90,35 +98,38 @@ CREATE TABLE guia (
         CHECK (tarifa_horaria >= 0)
 );
 
--- TABLA GUIA_IDIOMA
+-- Tabla: guia_idioma
 CREATE TABLE guia_idioma (
     id_usuario VARCHAR(100) NOT NULL,
     idioma VARCHAR(60) NOT NULL,
-    PRIMARY KEY (id_usuario, idioma),
+    CONSTRAINT pk_guia_idioma PRIMARY KEY (id_usuario, idioma),
     CONSTRAINT fk_guia_idioma_guia
         FOREIGN KEY (id_usuario) REFERENCES guia (id_usuario) ON DELETE CASCADE
 );
 
--- TABLA GUIA_ESPECIALIDAD
+-- Tabla: guia_especialidad
 CREATE TABLE guia_especialidad (
     id_usuario VARCHAR(100) NOT NULL,
     especialidad VARCHAR(100) NOT NULL,
-    PRIMARY KEY (id_usuario, especialidad),
+    CONSTRAINT pk_guia_especialidad PRIMARY KEY (id_usuario, especialidad),
     CONSTRAINT fk_guia_especialidad_guia
         FOREIGN KEY (id_usuario) REFERENCES guia (id_usuario) ON DELETE CASCADE
 );
 
--- TABLA COMERCIO
+-- Tabla: comercio
 CREATE TABLE comercio (
-    id_usuario VARCHAR(100) PRIMARY KEY,
-    rif VARCHAR(20) NOT NULL UNIQUE,
-    razon_social VARCHAR(150) NOT NULL UNIQUE,
+    id_usuario VARCHAR(100) NOT NULL,
+    rif VARCHAR(20) NOT NULL,
+    razon_social VARCHAR(150) NOT NULL,
     aforo INTEGER NOT NULL,
     categoria_comercial VARCHAR(80) NOT NULL,
     permiso_sanitario VARCHAR(100) NOT NULL,
     cuenta_bancaria VARCHAR(40) NOT NULL,
     hora_apertura TIME NOT NULL,
     hora_cierre TIME NOT NULL,
+    CONSTRAINT pk_comercio PRIMARY KEY (id_usuario),
+    CONSTRAINT ak_comercio_rif UNIQUE (rif),
+    CONSTRAINT ak_comercio_razon_social UNIQUE (razon_social),
     CONSTRAINT fk_comercio_validador
         FOREIGN KEY (id_usuario) REFERENCES validador (id_usuario) ON DELETE CASCADE,
     CONSTRAINT chk_comercio_id_rif

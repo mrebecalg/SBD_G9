@@ -1,10 +1,13 @@
 -- Autor: María Rebeca López
--- Modulo: Ofertas Promocionales, Credenciales y Evaluaciones (Inserts iniciales)
+-- Inserts iniciales de ofertas promocionales, credenciales y evaluaciones
 
 BEGIN;
 
--- Experiencias promocionales y sus hitos englobados (todos pertenecen a ruta_incluye de la misma ruta)
-WITH exp1 AS (
+-- Inserts: experiencia_promocional y experiencia_engloba_hito
+DO $$
+DECLARE
+    v_id_expprom INTEGER;
+BEGIN
     INSERT INTO experiencia_promocional (
         titulo, descripcion, precio_total, porcentaje_descuento, cupo_maximo,
         fecha_activacion, fecha_vencimiento, codigo_promocional,
@@ -18,14 +21,11 @@ WITH exp1 AS (
         'J-40258913-4', 'RTN-1001LIC-01',
         'Circuito Bolivariano Centro', 'Distrito Capital', 'Libertador'
     )
-    RETURNING id_expprom
-)
-INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
-SELECT id_expprom, h.id_hito
-FROM exp1
-CROSS JOIN (VALUES (1), (3)) AS h(id_hito);
+    RETURNING id_expprom INTO v_id_expprom;
 
-WITH exp2 AS (
+    INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
+    VALUES (v_id_expprom, 1), (v_id_expprom, 3);
+
     INSERT INTO experiencia_promocional (
         titulo, descripcion, precio_total, porcentaje_descuento, cupo_maximo,
         fecha_activacion, fecha_vencimiento, codigo_promocional,
@@ -39,14 +39,11 @@ WITH exp2 AS (
         'J-41223344-5', 'RTN-1001LIC-01',
         'Circuito Bolivariano Centro', 'Distrito Capital', 'Libertador'
     )
-    RETURNING id_expprom
-)
-INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
-SELECT id_expprom, h.id_hito
-FROM exp2
-CROSS JOIN (VALUES (2), (5), (6)) AS h(id_hito);
+    RETURNING id_expprom INTO v_id_expprom;
 
-WITH exp3 AS (
+    INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
+    VALUES (v_id_expprom, 2), (v_id_expprom, 5), (v_id_expprom, 6);
+
     INSERT INTO experiencia_promocional (
         titulo, descripcion, precio_total, porcentaje_descuento, cupo_maximo,
         fecha_activacion, fecha_vencimiento, codigo_promocional,
@@ -60,14 +57,11 @@ WITH exp3 AS (
         'J-30876543-9', 'RTN-1004LIC-04',
         'Ruta Colonial de Coro', 'Falcón', 'Miranda'
     )
-    RETURNING id_expprom
-)
-INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
-SELECT id_expprom, h.id_hito
-FROM exp3
-CROSS JOIN (VALUES (21), (22)) AS h(id_hito);
+    RETURNING id_expprom INTO v_id_expprom;
 
-WITH exp4 AS (
+    INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
+    VALUES (v_id_expprom, 21), (v_id_expprom, 22);
+
     INSERT INTO experiencia_promocional (
         titulo, descripcion, precio_total, porcentaje_descuento, cupo_maximo,
         fecha_activacion, fecha_vencimiento, codigo_promocional,
@@ -81,14 +75,13 @@ WITH exp4 AS (
         'J-31456789-2', 'RTN-1003LIC-03',
         'Tour Mérida Histórica', 'Mérida', 'Libertador'
     )
-    RETURNING id_expprom
-)
-INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
-SELECT id_expprom, h.id_hito
-FROM exp4
-CROSS JOIN (VALUES (24), (25), (26)) AS h(id_hito);
+    RETURNING id_expprom INTO v_id_expprom;
 
--- Credenciales cubriendo los 4 estados (emitido, canjeado, cancelado, vencido) y horarios de cada hito
+    INSERT INTO experiencia_engloba_hito (id_expprom, id_hito)
+    VALUES (v_id_expprom, 24), (v_id_expprom, 25), (v_id_expprom, 26);
+END $$;
+
+-- Inserts: credencial
 INSERT INTO credencial (
     codigo, fecha_visita, hora_visita, monto, estado, numero_beneficiarios,
     fecha_hora_canje, id_usuario_visitante, id_usuario_validador, id_hito
@@ -100,7 +93,7 @@ INSERT INTO credencial (
     ('CRED20260005', '2026-12-18', '14:00:00', 18.00, 'cancelado', 2, NULL,                  'V-30112456',  NULL,            5),
     ('CRED20260006', '2026-11-28', '10:30:00', 10.00, 'vencido',   1, NULL,                  'V-19843210',  NULL,            4);
 
--- Evaluaciones respaldadas por los 3 recorridos en estado completado de la tabla recorrido
+-- Inserts: evaluacion
 INSERT INTO evaluacion (
     codigo_resena, calificacion, opinion, seguridad_percibida, fecha_emision,
     recorrido_verificado, id_usuario_visitante,
