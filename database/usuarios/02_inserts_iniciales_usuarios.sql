@@ -36,6 +36,27 @@ INSERT INTO usuario (id_usuario, contrasena) VALUES
     ('G-20004567-8', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
     ('G-20007890-1', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
     ('G-20009911-2', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW');
+        ('V-30714884',   '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('V-26778899',   '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('P-BRA112233',  '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('P-ITA445566',  '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('P-ARG778899',  '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('RTN-1007LIC-07', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('RTN-1008LIC-08', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('RTN-1009LIC-09', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('RTN-1010LIC-10', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('RTN-2003LIC-13', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('J-30998877-1', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('J-40112233-2', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('J-31776655-3', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('J-41554433-4', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('J-30665544-5', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('G-20002211-3', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('G-20003322-4', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('G-20005544-6', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('G-20006655-7', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW'),
+    ('G-20008877-9', '$2b$12$KMfFNxrpUnzMJOjSydeyD.6OVr5YZmx17h6uf.Xx1gx3ZO7FZdUGW');
+
 
 -- Inserts: validador
 INSERT INTO validador (id_usuario) VALUES
@@ -54,6 +75,16 @@ INSERT INTO validador (id_usuario) VALUES
     ('J-30876543-9'),
     ('J-30551122-3'),
     ('J-41223344-5');
+    ('RTN-1007LIC-07'),
+    ('RTN-1008LIC-08'),
+    ('RTN-1009LIC-09'),
+    ('RTN-1010LIC-10'),
+    ('RTN-2003LIC-13'),
+    ('J-30998877-1'),
+    ('J-40112233-2'),
+    ('J-31776655-3'),
+    ('J-41554433-4'),
+    ('J-30665544-5');
 
 -- Inserts: visitante
 INSERT INTO visitante (
@@ -72,6 +103,12 @@ INSERT INTO visitante (
     ('P-COL773125', 'P-COL773125', 'Mateo',    NULL,        'Restrepo',  'Cardona',   'Colombia',       'Espanol', '+57-310-4567890', 'O+'),
     ('P-USA652901', 'P-USA652901', 'Emily',    'Grace',     'Carter',    NULL,        'Estados Unidos', 'Ingles',  '+1-305-555-0192', 'AB-'),
     ('P-DEU441820', 'P-DEU441820', 'Lukas',    NULL,        'Weber',     NULL,        'Alemania',       'Aleman',  '+49-170-1234567', 'A+');
+    ('V-30714884',  'V-30714884',  'Jose',     'Daniel',    'Nunes',   'Laguna',      'Venezuela',      'Espanol',   '+58-424-1696338', 'A+'),
+    ('P-BRA112233', 'P-BRA112233', 'Rhaenyra', NULL,        'Targaryen', NULL,        'Reino Unido',    'Ingles',  '+44-7700-900123', 'A+'),
+    ('P-ITA445566', 'P-ITA445566', 'Peter',    'Benjamin',  'Parker',    NULL,        'Estados Unidos', 'Ingles',  '+1-212-555-0147', 'B+'),
+    ('P-ARG778899', 'P-ARG778899', 'Nikki',    NULL,        'Freeman',   NULL,        'Estados Unidos', 'Ingles',  '+1-305-555-0188', 'O-'),
+    ('V-26778899',  'V-26778899',  'Sebastian',NULL,        'Paredes',   'Rojas',      'Venezuela',      'Espanol', '+58-424-7788990', 'A+');
+
 
 -- Inserts: visitante_accesibilidad
 INSERT INTO visitante_accesibilidad (id_usuario, accesibilidad) VALUES
@@ -85,6 +122,12 @@ INSERT INTO visitante_accesibilidad (id_usuario, accesibilidad) VALUES
     ('V-24321987',  'Asistencia auditiva'),
     ('P-ESP894210', 'Audioguia / Baja vision'),
     ('P-USA652901', 'Silla de ruedas');
+    ('V-30714884',  'Rutas sin escalones'),
+    ('V-26778899',  'Movilidad reducida'),
+    ('P-BRA112233', 'Audioguia / Baja vision'),
+    ('P-ITA445566', 'Asistencia auditiva'),
+    ('P-ARG778899', 'Silla de ruedas');
+
 
 -- Inserts: guia
 INSERT INTO guia (
@@ -98,6 +141,12 @@ INSERT INTO guia (
     ('RTN-1006LIC-06', 'RTN-1006', 'LIC-06', 'MINTUR-ACRED-2020-019', 7,  26.00, 'Margarita'),
     ('RTN-2001LIC-11', 'RTN-2001', 'LIC-11', 'MINTUR-ACRED-2018-071', 9,  27.00, 'Colonia Tovar'),
     ('RTN-2002LIC-12', 'RTN-2002', 'LIC-12', 'MINTUR-ACRED-2020-088', 5,  24.00, 'Parque Nacional Canaima');
+    ('RTN-1007LIC-07', 'RTN-1007', 'LIC-07', 'MINTUR-ACRED-2019-091', 7,  26.00, 'Casco Historico de Caracas',     'Rafael',   'Quintero'),
+    ('RTN-1008LIC-08', 'RTN-1008', 'LIC-08', 'MINTUR-ACRED-2017-054', 11, 31.00, 'Merida',                         'Adriana',  'Uzcategui'),
+    ('RTN-1009LIC-09', 'RTN-1009', 'LIC-09', 'MINTUR-ACRED-2022-012', 4,  21.00, 'Coro',                           'Leonardo', 'Chirinos'),
+    ('RTN-1010LIC-10', 'RTN-1010', 'LIC-10', 'MINTUR-ACRED-2018-063', 9,  28.00, 'Margarita',                      'Mariela',  'Salazar'),
+    ('RTN-2003LIC-13', 'RTN-2003', 'LIC-13', 'MINTUR-ACRED-2021-077', 6,  25.50, 'Parque Nacional Waraira Repano', 'Gustavo',  'Brito');
+
 
 -- Inserts: guia_idioma
 INSERT INTO guia_idioma (id_usuario, idioma) VALUES
@@ -120,6 +169,11 @@ INSERT INTO guia_idioma (id_usuario, idioma) VALUES
     ('RTN-2001LIC-11', 'Aleman'),
     ('RTN-2002LIC-12', 'Espanol'),
     ('RTN-2002LIC-12', 'Ingles');
+    ('RTN-1007LIC-07', 'Espanol'),
+    ('RTN-1008LIC-08', 'Ingles'),
+    ('RTN-1009LIC-09', 'Espanol'),
+    ('RTN-1010LIC-10', 'Italiano'),
+    ('RTN-2003LIC-13', 'Frances');
 
 -- Inserts: guia_especialidad
 INSERT INTO guia_especialidad (id_usuario, especialidad) VALUES
@@ -139,6 +193,12 @@ INSERT INTO guia_especialidad (id_usuario, especialidad) VALUES
     ('RTN-2001LIC-11', 'Patrimonio Cultural'),
     ('RTN-2002LIC-12', 'Ecoturismo Tepuyano'),
     ('RTN-2002LIC-12', 'Senderismo de Selva');
+    ('RTN-1007LIC-07', 'Patrimonio Colonial'),
+    ('RTN-1008LIC-08', 'Ecoturismo Andino'),
+    ('RTN-1009LIC-09', 'Arquitectura Patrimonial'),
+    ('RTN-1010LIC-10', 'Turismo Costero'),
+    ('RTN-2003LIC-13', 'Senderismo de Montana');
+
 
 -- Inserts: comercio
 INSERT INTO comercio (
@@ -152,6 +212,12 @@ INSERT INTO comercio (
     ('J-30876543-9', 'J-30876543-9', 'Posada Medanos de Coro C.A.',           35, 'Posada',                'MSDS-PS-FAL-2025-042', '01140555660000789123', '07:00', '21:30'),
     ('J-30551122-3', 'J-30551122-3', 'Posada Selva Negra Tovar C.A.',         50, 'Posada',                'MSDS-PS-ARA-2025-019', '01020555660000112233', '07:00', '21:00'),
     ('J-41223344-5', 'J-41223344-5', 'Chocolateria El Cacao Venezolano C.A.', 40, 'Cafeteria Patrimonial', 'MSDS-PS-CCS-2025-408', '01340777880000334455', '08:00', '19:30');
+    ('J-30998877-1', 'J-30998877-1', 'Cafe Colonial El Hatillo C.A.',     55, 'Cafeteria Patrimonial', 'MSDS-PS-MIR-2025-501', '01020888990000112233', '07:30', '21:00'),
+    ('J-40112233-2', 'J-40112233-2', 'Posada Orinoco Angostura C.A.',     40, 'Posada',                'MSDS-PS-BOL-2025-210', '01050777660000445566', '07:00', '22:00'),
+    ('J-31776655-3', 'J-31776655-3', 'Arepas y Fogones Maracaibo S.R.L.', 70, 'Restaurante Tipico',    'MSDS-PS-ZUL-2025-312', '01340666550000778899', '08:00', '22:00'),
+    ('J-41554433-4', 'J-41554433-4', 'Sendero Bikes Merida C.A.',         20, 'Alquiler de Equipos',   'MSDS-PS-MER-2025-119', '01080555440000990011', '07:00', '18:30'),
+    ('J-30665544-5', 'J-30665544-5', 'Dulces Criollos Chuao C.A.',        35, 'Cafeteria Patrimonial', 'MSDS-PS-ARA-2025-404', '01140444330000223344', '08:00', '19:00');
+
 
 -- Inserts: institucion
 INSERT INTO institucion (
@@ -161,5 +227,10 @@ INSERT INTO institucion (
     ('G-20004567-8', 'G-20004567-8', 'Corporacion de Turismo de Merida',          'estadal',   'Lcdo. Carlos Uzcategui','Decreto Estadal Nro. 142-2024 - Gobernacion de Merida'),
     ('G-20007890-1', 'G-20007890-1', 'Fundapatrimonio Caracas',                   'municipal', 'Arq. Patricia Delgado', 'Ordenanza Municipal Nro. 019-2023 - Alcaldia de Caracas'),
     ('G-20009911-2', 'G-20009911-2', 'Instituto Nacional de Parques (INPARQUES)', 'nacional',  'Ing. Ricardo Bastidas', 'Decreto Presidencial Nro. 3.812 - Adscripcion MINEC');
+    ('G-20002211-3', 'G-20002211-3', 'Corporacion de Turismo de Falcon',     'estadal',   'Lic. Rosaura Medina',   'Decreto Estadal Nro. 089-2024 - Gobernacion de Falcon'),
+    ('G-20003322-4', 'G-20003322-4', 'Instituto Municipal de Turismo Chacao','municipal', 'Arq. Javier Briceño',   'Ordenanza Municipal Nro. 042-2023 - Alcaldia de Chacao'),
+    ('G-20005544-6', 'G-20005544-6', 'Ministerio del Poder Popular para el Turismo','nacional','Dra. Beatriz Castillo','Decreto Presidencial Nro. 2.104 - MINTUR'),
+    ('G-20006655-7', 'G-20006655-7', 'Corporacion Zuliana de Turismo',       'estadal',   'Ing. Hector Villalobos','Decreto Estadal Nro. 215-2024 - Gobernacion del Zulia'),
+    ('G-20008877-9', 'G-20008877-9', 'Fundacion Cultural Angostura',         'municipal', 'Prof. Carmen Guevara',  'Ordenanza Municipal Nro. 011-2024 - Alcaldia de Angostura');
 
 COMMIT;

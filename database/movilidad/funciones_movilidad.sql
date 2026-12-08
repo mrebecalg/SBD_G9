@@ -93,25 +93,16 @@ AS $$
         v.nombre,
         v.estado,
         COALESCE(
-            ARRAY(
-                SELECT DISTINCT
-                    t.nombre_ruta || ' (' || t.nombre_municipio_origen || ', ' || t.nombre_estado_origen || ')'
-                FROM (
-                    SELECT nombre_ruta, nombre_estado_origen, nombre_municipio_origen
-                    FROM public.ruta_usa_parada
-                    WHERE codigo_oficial_parada = p.codigo_oficial
-                    UNION
-                    SELECT nombre_ruta, nombre_estado_origen, nombre_municipio_origen
-                    FROM public.ruta_recorre_via
-                    WHERE id_via = v.id_via
-                ) t
-                ORDER BY 1
-            ),
+            ARRAY_AGG(DISTINCT COALESCE(rup.nombre_ruta, rrv.nombre_ruta) || ' (' || COALESCE(rup.nombre_municipio_origen, rrv.nombre_municipio_origen) || ', ' || COALESCE(rup.nombre_estado_origen, rrv.nombre_estado_origen) || ')')
+            FILTER (WHERE COALESCE(rup.nombre_ruta, rrv.nombre_ruta) IS NOT NULL),
             ARRAY[]::TEXT[]
         )
     FROM public.parada p
     JOIN public.via v ON v.id_via = p.id_via
+    LEFT JOIN public.ruta_usa_parada rup ON rup.codigo_oficial_parada = p.codigo_oficial
+    LEFT JOIN public.ruta_recorre_via rrv ON rrv.id_via = v.id_via
     WHERE v.estado = 'cierre total'
+    GROUP BY p.codigo_oficial, p.nombre, p.modalidad, p.estado, v.id_via, v.nombre, v.estado
     ORDER BY v.id_via, p.codigo_oficial;
 $$;
 

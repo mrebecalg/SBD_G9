@@ -19,7 +19,13 @@ INSERT INTO via (id_via, nombre, tipo_via, condicion_terreno, desnivel, estado) 
 (12, 'Calle Carabobo (El Saladillo)',    'peatonal',  'concreto estampado',          0.40, 'operativa'),
 (13, 'Paseo Orinoco (Ciudad Bolívar)',   'paseo',     'concreto ribereño',           1.10, 'operativa'),
 (14, 'Subida Castillo San Antonio',      'sendero',   'empedrado con escalones',    35.00, 'operativa'),
-(15, 'Sendero Cueva del Guácharo',       'sendero',   'tierra húmeda',              25.00, 'cierre total');
+(15, 'Sendero Cueva del Guácharo',       'sendero',   'tierra húmeda',              25.00, 'cierre total'),
+(16, 'Paseo Los Próceres (Caracas)',     'paseo',     'concreto plano amplio',      1.20, 'operativa'),
+(17, 'Camino Real de Galipán (Ávila)',   'sendero',   'empedrado de montaña',       42.50, 'operativa'),
+(18, 'Av. 4 Bolívar (Mérida)',           'avenida',   'asfaltada con pendiente',    6.00, 'operativa'),
+(19, 'Puente Rafael Urdaneta (Zulia)',   'puente',    'asfaltada',                  45.00, 'operativa'),
+(20, 'Bulevar de Sabana Grande',         'peatonal',  'adoquinado plano',           0.80, 'operativa');
+
 
 -- 2. Modos de recorrido por vía
 INSERT INTO via_modo_recorrido (id_via, modo_recorrido) VALUES
@@ -37,7 +43,13 @@ INSERT INTO via_modo_recorrido (id_via, modo_recorrido) VALUES
 (12, 'a pie'),              (12, 'bicicleta'),
 (13, 'a pie'),              (13, 'bicicleta'),
 (14, 'a pie'),
-(15, 'a pie');
+(15, 'a pie'),
+(16, 'a pie'), (16, 'bicicleta'), (16, 'vehículo adaptado'),
+(17, 'a pie'), (17, 'vehículo adaptado'),
+(18, 'a pie'), (18, 'transporte público'),
+(19, 'transporte público'), (19, 'vehículo adaptado'),
+(20, 'a pie'), (20, 'bicicleta');
+
 
 -- 3. Paradas
 INSERT INTO parada (
@@ -60,7 +72,13 @@ INSERT INTO parada (
 ('BUS-SRA-01', 'Parada Capilla San Rafael',     'autobús urbano', 25.00, 'acceso a nivel',          '07:00', '18:00', 'activa',            30,  30, true,  false, false, false, true,  false,  8.752300, -70.928500, 3140.00,11),
 ('BUS-MAR-01', 'Parada Basílica Chiquinquirá',  'autobús urbano', 15.00, 'rampas de acceso',        '05:30', '22:00', 'activa',             8,  65, true,  true,  false, true,  false, false, 10.638500, -71.610800,   10.00,12),
 ('BUS-BOL-02', 'Parada Paseo Orinoco',          'autobús urbano', 15.00, 'acera rebajada',          '06:00', '20:00', 'en mantenimiento',  15,  45, true,  true,  false, false, true,  false,  8.143200, -63.548800,   50.00,13),
-('BUS-GUA-01', 'Parada Parque El Guácharo',     'autobús urbano', 25.00, 'básica sin rampa',        '07:00', '17:30', 'fuera de servicio', 35,  35, true,  false, true,  true,  true,  false, 10.173400, -63.554100, 1050.00,15);
+('BUS-GUA-01', 'Parada Parque El Guácharo',     'autobús urbano', 25.00, 'básica sin rampa',        '07:00', '17:30', 'fuera de servicio', 35,  35, true,  false, true,  true,  true,  false, 10.173400, -63.554100, 1050.00,15),
+('MTR-SIM-01', 'Estación Los Símbolos',         'metro',          10.00, 'ascensor y rampas',       '05:30', '23:00', 'activa',             5, 350, true, true,  true,  true,  false, true,  10.483200, -66.899400,  885.00, 16),
+('BUS-GAL-01', 'Parada Entrada Galipán',        'autobús urbano', 25.00, 'acceso a nivel',          '07:00', '18:00', 'activa',            20,  35, true, false, false, true,  true,  false, 10.556100, -66.890200, 1450.00, 17),
+('BUS-MRD-02', 'Parada Rectorado ULA',          'autobús urbano', 15.00, 'acera rebajada',          '06:00', '21:00', 'activa',            10,  50, true, true,  false, true,  false, false,  8.595500, -71.142100, 1610.00, 18),
+('BUS-ZUL-02', 'Parada Punta de Piedras',       'autobús urbano', 20.00, 'básica sin rampa',        '06:00', '21:00', 'en mantenimiento',  15,  50, true, true,  false, true,  false, false, 10.576400, -71.594200,   12.00, 19),
+('MTR-SAB-01', 'Estación Sabana Grande',        'metro',          10.00, 'ascensor y rampas',       '05:30', '23:00', 'activa',             4, 550, true, true,  true,  true,  false, true,  10.495100, -66.876800,  890.00, 20);
+
 
 -- 4. Paradas cercanas a hitos
 INSERT INTO parada_cercana_hito (codigo_oficial_parada, id_hito)
@@ -101,7 +119,13 @@ INSERT INTO ruta (nombre, duracion_estimada, dificultad, estado, hora_recomendad
 ('Tarde de Museos y Plazas',        95, 'baja',  'activa',   '14:00', 'Distrito Capital', 'Libertador'),
 ('Escapada a los Médanos',         110, 'media', 'activa',   '16:30', 'Falcón',           'Miranda'),
 ('Tour Mérida Histórica',          120, 'baja',  'activa',   '09:30', 'Mérida',           'Libertador'),
-('Ruta Orinoco al Atardecer',       90, 'baja',  'activa',   '17:00', 'Bolívar',          'Angostura del Orinoco');
+('Ruta Orinoco al Atardecer',       90, 'baja',  'activa',   '17:00', 'Bolívar',          'Angostura del Orinoco'),
+('Ruta Histórica Los Próceres',     90, 'baja',  'activa',   '08:30', 'Distrito Capital', 'Libertador'),
+('Ascenso Camino de Galipán',      160, 'alta',  'activa',   '07:30', 'Distrito Capital', 'Libertador'),
+('Paseo Universitario Mérida',      75, 'baja',  'activa',   '10:00', 'Mérida',           'Libertador'),
+('Circuito Costanero del Lago',    115, 'baja',  'activa',   '16:30', 'Zulia',            'Maracaibo'),
+('Bulevar Cultural Caracas',        60, 'baja',  'activa',   '15:00', 'Distrito Capital', 'Libertador');
+
 
 -- 6. Rutas Fijas
 INSERT INTO ruta_fija (nombre_ruta, nombre_estado_origen, nombre_municipio_origen) VALUES
@@ -114,7 +138,13 @@ INSERT INTO ruta_fija (nombre_ruta, nombre_estado_origen, nombre_municipio_orige
 ('Ruta Colonial de Coro',         'Falcón',           'Miranda'),
 ('Travesía Andina San Rafael',    'Mérida',           'Rangel'),
 ('Paseo El Saladillo Maracaibo',  'Zulia',            'Maracaibo'),
-('Expedición Cueva del Guácharo', 'Monagas',          'Caripe');
+('Expedición Cueva del Guácharo', 'Monagas',          'Caripe'),
+('Ruta Histórica Los Próceres', 'Distrito Capital', 'Libertador'),
+('Ascenso Camino de Galipán',   'Distrito Capital', 'Libertador'),
+('Paseo Universitario Mérida',  'Mérida',           'Libertador'),
+('Circuito Costanero del Lago', 'Zulia',            'Maracaibo'),
+('Bulevar Cultural Caracas',    'Distrito Capital', 'Libertador');
+
 
 -- 7. Ruta recorre vía
 INSERT INTO ruta_recorre_via (nombre_ruta, nombre_estado_origen, nombre_municipio_origen, id_via) VALUES
@@ -133,7 +163,13 @@ INSERT INTO ruta_recorre_via (nombre_ruta, nombre_estado_origen, nombre_municipi
 ('Tarde de Museos y Plazas',      'Distrito Capital', 'Libertador',            2),
 ('Escapada a los Médanos',        'Falcón',           'Miranda',               9),
 ('Tour Mérida Histórica',         'Mérida',           'Libertador',           10),
-('Ruta Orinoco al Atardecer',     'Bolívar',          'Angostura del Orinoco',13);
+('Ruta Orinoco al Atardecer',     'Bolívar',          'Angostura del Orinoco',13),
+('Ruta Histórica Los Próceres',   'Distrito Capital', 'Libertador',           16),
+('Ascenso Camino de Galipán',     'Distrito Capital', 'Libertador',           17),
+('Paseo Universitario Mérida',    'Mérida',           'Libertador',           18),
+('Circuito Costanero del Lago',   'Zulia',            'Maracaibo',            19),
+('Bulevar Cultural Caracas',      'Distrito Capital', 'Libertador',           20);
+
 
 -- 8. Ruta usa parada
 INSERT INTO ruta_usa_parada (nombre_ruta, nombre_estado_origen, nombre_municipio_origen, codigo_oficial_parada) VALUES
@@ -150,7 +186,13 @@ INSERT INTO ruta_usa_parada (nombre_ruta, nombre_estado_origen, nombre_municipio
 ('Mi Mañana en Catedral',         'Distrito Capital', 'Libertador',            'MTR-CAP-01'),
 ('Escapada a los Médanos',        'Falcón',           'Miranda',               'BUS-MED-01'),
 ('Tour Mérida Histórica',         'Mérida',           'Libertador',            'BUS-MER-01'),
-('Ruta Orinoco al Atardecer',     'Bolívar',          'Angostura del Orinoco', 'BUS-BOL-02');
+('Ruta Orinoco al Atardecer',     'Bolívar',          'Angostura del Orinoco', 'BUS-BOL-02'),
+('Ruta Histórica Los Próceres',   'Distrito Capital', 'Libertador',             'MTR-SIM-01'),
+('Ascenso Camino de Galipán',     'Distrito Capital', 'Libertador',             'BUS-GAL-01'),
+('Paseo Universitario Mérida',    'Mérida',           'Libertador',             'BUS-MRD-02'),
+('Circuito Costanero del Lago',   'Zulia',            'Maracaibo',              'BUS-ZUL-02'),
+('Bulevar Cultural Caracas',      'Distrito Capital', 'Libertador',             'MTR-SAB-01');
+
 
 -- 9. Ruta incluye
 INSERT INTO ruta_incluye (nombre_ruta, nombre_estado_origen, nombre_municipio_origen, orden, id_hito, codigo_oficial_parada)
@@ -206,7 +248,13 @@ INSERT INTO recorrido (
 (1, '2026-12-01 09:00:00', '2026-12-01 11:05:00', 'completado', 'a pie',              'V-21456789',  'Circuito Bolivariano Centro', 'Distrito Capital', 'Libertador', NULL),
 (2, '2026-12-02 16:00:00', '2026-12-02 17:15:00', 'completado', 'bicicleta',          'P-FRA552109', 'Ruta Colonial de Altamira',   'Miranda',          'Chacao',     NULL),
 (3, '2026-12-03 10:00:00', NULL,                  'en curso',   'transporte público', 'P-FRA552109', 'Paseo Pueblo de El Hatillo',  'Miranda',          'El Hatillo', NULL),
-(4, '2026-12-03 14:00:00', '2026-12-03 14:25:00', 'cancelado',  'vehículo adaptado',  'V-21456789',  'Tarde de Museos y Plazas',    'Distrito Capital', 'Libertador', NULL);
+(4, '2026-12-03 14:00:00', '2026-12-03 14:25:00', 'cancelado',  'vehículo adaptado',  'V-21456789',  'Tarde de Museos y Plazas',    'Distrito Capital', 'Libertador', NULL),
+(7,  '2026-09-18 08:30:00', '2026-09-18 10:00:00', 'completado', 'a pie',              'V-21456789',  'Ruta Histórica Los Próceres', 'Distrito Capital', 'Libertador', NULL),
+(8,  '2026-10-12 07:30:00', '2026-10-12 10:15:00', 'completado', 'a pie',              'P-FRA552109', 'Ascenso Camino de Galipán',   'Distrito Capital', 'Libertador', NULL),
+(9,  '2026-11-05 10:00:00', '2026-11-05 11:15:00', 'completado', 'transporte público', 'V-21456789',  'Paseo Universitario Mérida',  'Mérida',           'Libertador', NULL),
+(10, '2026-11-22 16:30:00', '2026-11-22 18:20:00', 'completado', 'transporte público', 'P-FRA552109', 'Circuito Costanero del Lago', 'Zulia',            'Maracaibo',  NULL),
+(11, '2026-12-07 15:00:00', NULL,                  'en curso',   'bicicleta',          'V-21456789',  'Bulevar Cultural Caracas',    'Distrito Capital', 'Libertador', NULL);
+
 
 INSERT INTO recorrido (
     id_recorrido, fecha_hora_inicio, fecha_hora_fin, estado, modo_transporte,
@@ -231,7 +279,13 @@ INSERT INTO incidencia (
 (6, 'Semáforo intermitente en cruce peatonal de Altamira.',         '2026-12-05 09:00:00', '2026-12-18', NULL,         NULL,                                'activo',     'bajo',    'G-20009911-2',   'G-20009911-2', NULL, 3),
 (7, 'Deslizamiento parcial en curva de la Trasandina hacia San Rafael.', '2026-12-05 14:30:00', '2026-12-16', NULL,    NULL,                                'activo',     'crítico', 'G-20009911-2',   'G-20009911-2', NULL, 11),
 (8, 'Árbol caído reduce el paso en tramo medio del camino de Chuao.','2026-12-06 08:15:00', '2026-12-20', NULL,        NULL,                                'preliminar', 'medio',   'RTN-2001LIC-11', NULL,           NULL, 6),
-(9, 'Reemplazo de luminarias en el Paseo Talavera.',                '2026-11-28 10:00:00', '2026-12-03', NULL,         NULL,                                'resuelto',   'bajo',    'G-20009911-2',   'G-20009911-2', NULL, 8);
+(9, 'Reemplazo de luminarias en el Paseo Talavera.',                '2026-11-28 10:00:00', '2026-12-03', NULL,         NULL,                                'resuelto',   'bajo',    'G-20009911-2',   'G-20009911-2', NULL, 8),
+(13, 'Deslizamiento menor de tierra tras lluvias en tramo medio de Galipán.',   '2026-10-08 09:15:00', '2026-10-18', NULL, NULL,                            'preliminar', 'crítico', 'V-21456789',   NULL,           NULL, 17),
+(14, 'Reparación de alumbrado público en Av. 4 Bolívar.', 						'2026-11-10 18:00:00', '2026-12-22', NULL, NULL,                                      'activo', 		'medio',  'G-20009911-2', 'G-20009911-2', NULL, 18),
+(15, 'Mantenimiento preventivo de barandas completado en Paseo Los Próceres.',  '2026-09-20 08:00:00', '2026-09-25', NULL, NULL,                            'resuelto',   'bajo',    'G-20009911-2', 'G-20009911-2', NULL, 16),
+(16, 'Obra de drenaje reduce un canal en acceso al Puente Rafael Urdaneta.',    '2026-11-28 11:00:00', '2026-12-20', NULL, NULL,                            'activo',     'medio',   'G-20009911-2', 'G-20009911-2', NULL, 19),
+(17, 'Limpieza y pintura de bancos en el Bulevar de Sabana Grande.',            '2026-12-07 08:30:00', '2026-12-12', NULL, NULL,                            'preliminar', 'bajo',    'P-FRA552109',  NULL,           NULL, 20);
+
 
 INSERT INTO incidencia (
     nro_reporte, narrativa, fecha_hora_deteccion, fecha_prevista_resolucion,
