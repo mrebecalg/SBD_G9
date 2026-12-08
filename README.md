@@ -38,8 +38,12 @@ npm run dev
 Abrir `http://localhost:5173` en el navegador.
 
 ### 4. Reportes PDF
-Para descargar las librerías de JasperReports 7 (solo se hace una vez):
 
-```powershell
+Los reportes en PDF se generan y descargan directamente desde la propia aplicación web (en la vista **Reportes**, disponible para los roles autorizados) a través del backend en FastAPI. Por debajo, el servidor invoca un generador basado en **Java 17+** y las librerías de **JasperReports 7** para compilar las plantillas y consultar PostgreSQL.
+
+1. **Verificar Java 17+:** asegúrate de tener Java 17 o superior instalado y disponible en el `PATH` del sistema:
+   ```powershell
+   java -version
+   
+2. Descargar librerías de JasperReports 7: si las dependencias aún no están descargadas localmente, ejecuta:
 powershell -ExecutionPolicy Bypass -File reportes\generador\descargar_librerias.ps1
-```
