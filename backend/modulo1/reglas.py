@@ -65,7 +65,7 @@ def rer03_evento_sin_solape(conn, id_hito: int, nombre: str, inicio, fin, id_eve
             WHERE id_hito = %s AND nombre_evento = %s
               AND id_evento IS DISTINCT FROM %s
               AND NOT (fecha_fin < %s OR %s < fecha_inicio)
-            LIMIT 1""",
+            ORDER BY fecha_inicio""",
         (id_hito, nombre, id_evento, inicio, fin)).fetchone()
     if otro:
         rechazar(conn, f'RER-03: el evento "{nombre}" del hito {id_hito} se solapa con otra '
@@ -89,7 +89,7 @@ def rer07_cerrar_hito_sin_eventos(conn, id_hito: int, estado: str):
     if estado != "cerrado permanentemente":
         return
     vigente = conn.execute(
-        "SELECT 1 FROM evento WHERE id_hito = %s AND fecha_fin >= CURRENT_DATE LIMIT 1",
+        "SELECT 1 FROM evento WHERE id_hito = %s AND fecha_fin >= CURRENT_DATE",
         (id_hito,)).fetchone()
     if vigente:
         rechazar(conn, f"RER-07: el hito {id_hito} tiene eventos en curso o futuros; "
