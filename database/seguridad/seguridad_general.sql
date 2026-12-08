@@ -46,6 +46,28 @@ GRANT SELECT ON public.v_rep_inventario_territorial, public.v_rep_hitos_por_cate
                 public.v_r1_actividad_dia, public.v_r3_incidencias, public.v_r5_evaluaciones,
                 public.v_r5_promedios TO rol_institucion;
 
+-- Funciones de consulta del módulo 1 (scripts 06 a 08): todos los roles
+GRANT EXECUTE ON FUNCTION
+    public.fn_distancia_m(numeric, numeric, numeric, numeric),
+    public.fn_distancia_3d_m(numeric, numeric, numeric, numeric, numeric, numeric),
+    public.fn_rutas_de_hito(integer),
+    public.fn_anclajes_cercanos(numeric, numeric, numeric, numeric),
+    public.fn_hitos_abiertos_ahora(varchar, varchar, varchar, timestamp),
+    public.fn_eventos_del_dia(varchar, varchar, varchar, date),
+    public.fn_minutos_visita_hito(integer),
+    public.fn_calcular_ruta_dinamica(integer[], varchar, time, boolean)
+  TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+
+-- Registro de territorio e hitos: solo institución
+GRANT EXECUTE ON FUNCTION
+    public.fn_registrar_hito(varchar, varchar, boolean, time, time, numeric, numeric, numeric,
+                             varchar, varchar, varchar, text[])
+  TO rol_institucion;
+GRANT EXECUTE ON PROCEDURE
+    public.sp_registrar_estado(varchar, varchar, varchar),
+    public.sp_registrar_municipio(varchar, varchar, varchar)
+  TO rol_institucion;
+
 -- ============================================================================
 -- MÓDULO 2: RUTAS, RECORRIDOS, VÍAS, PARADAS E INCIDENCIAS
 -- ============================================================================
