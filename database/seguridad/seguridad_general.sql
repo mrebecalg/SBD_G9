@@ -102,6 +102,27 @@ GRANT SELECT ON public.dinamica_preferencia TO rol_institucion;
 GRANT INSERT ON public.ruta TO rol_visitante;
 GRANT INSERT, UPDATE, DELETE ON public.ruta_incluye, public.dinamica_preferencia TO rol_visitante;
 
+-- Funciones y procedimientos almacenados del Módulo 2 (Movilidad)
+GRANT EXECUTE ON FUNCTION
+    public.fn_semaforo_ruta(varchar, varchar, varchar),
+    public.fn_monitor_transbordo_seguro(),
+    public.fn_buscar_rutas_por_elemento(varchar),
+    public.fn_paradas_seguras_ruta(varchar, varchar, varchar),
+    public.fn_calcular_eta_ruta(varchar, varchar, varchar)
+  TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+
+GRANT EXECUTE ON PROCEDURE
+    public.sp_registrar_ruta_fija(varchar, integer, varchar, time, varchar, varchar),
+    public.sp_cerrar_via_por_mantenimiento(integer),
+    public.sp_verificar_incidencia(integer, varchar, varchar, varchar)
+  TO rol_institucion;
+
+GRANT EXECUTE ON PROCEDURE
+    public.sp_finalizar_recorrido(integer)
+  TO rol_visitante, rol_institucion;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+
 -- Row-Level Security (RLS) para rutas dinámicas y recorridos
 ALTER TABLE public.ruta_dinamica ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recorrido ENABLE ROW LEVEL SECURITY;
@@ -187,6 +208,70 @@ CREATE POLICY pol_evaluacion_visitante ON public.evaluacion
 DROP POLICY IF EXISTS pol_evaluacion_lectura ON public.evaluacion;
 CREATE POLICY pol_evaluacion_lectura ON public.evaluacion
   FOR SELECT TO rol_guia, rol_comercio, rol_institucion USING (true);
+
+-- María Rebeca López
+GRANT USAGE, SELECT ON SEQUENCE public.experiencia_promocional_id_expprom_seq
+  TO rol_comercio, rol_guia;
+
+GRANT SELECT ON public.vw_estados_visitados_visitante
+  TO rol_visitante, rol_institucion;
+
+GRANT SELECT (id_usuario, nombre, apellido, acreditacion_oficial, anios_trayectoria, tarifa_horaria, zona_asignada)
+  ON public.guia TO rol_guia;
+GRANT SELECT (id_usuario, razon_social, aforo, categoria_comercial, hora_apertura, hora_cierre)
+  ON public.comercio TO rol_comercio;
+
+GRANT UPDATE (estado) ON public.credencial TO rol_visitante;
+GRANT UPDATE, DELETE ON public.evaluacion TO rol_visitante;
+
+GRANT INSERT, UPDATE, DELETE ON public.experiencia_promocional, public.experiencia_engloba_hito
+  TO rol_guia;
+
+REVOKE EXECUTE ON FUNCTION
+    public.fn_obtener_rol_usuario(varchar),
+    public.fn_calcular_costo_guia(varchar, numeric),
+    public.fn_precio_neto_experiencia(integer),
+    public.fn_promociones_vigentes_ruta(varchar, varchar, varchar, date),
+    public.fn_verificar_credencial(varchar, timestamp),
+    public.fn_resumen_evaluaciones_ruta(varchar, varchar, varchar),
+    public.fn_resumen_evaluaciones_hito(integer),
+    public.fn_cupos_disponibles_hoy(integer, date),
+    public.fn_hito_tiene_experiencia_vigente(integer),
+    public.fn_insignias_visitante(varchar)
+  FROM PUBLIC;
+
+REVOKE EXECUTE ON PROCEDURE
+    public.sp_registrar_visitante(varchar, varchar, varchar, varchar, varchar, varchar, varchar, varchar, varchar, varchar, text[]),
+    public.sp_registrar_institucion(varchar, varchar, varchar, varchar, varchar, varchar),
+    public.sp_registrar_guia(varchar, varchar, varchar, varchar, varchar, varchar, integer, numeric, varchar, text[], text[]),
+    public.sp_registrar_comercio(varchar, varchar, varchar, integer, varchar, varchar, varchar, time, time),
+    public.sp_crear_experiencia_promocional(varchar, text, numeric, numeric, integer, date, date, varchar, varchar, varchar, varchar, varchar, integer[], varchar),
+    public.sp_canjear_credencial(varchar, varchar, timestamp)
+  FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION
+    public.fn_obtener_rol_usuario(varchar),
+    public.fn_calcular_costo_guia(varchar, numeric),
+    public.fn_precio_neto_experiencia(integer),
+    public.fn_promociones_vigentes_ruta(varchar, varchar, varchar, date),
+    public.fn_resumen_evaluaciones_ruta(varchar, varchar, varchar),
+    public.fn_resumen_evaluaciones_hito(integer),
+    public.fn_cupos_disponibles_hoy(integer, date),
+    public.fn_hito_tiene_experiencia_vigente(integer)
+  TO rol_visitante, rol_guia, rol_comercio, rol_institucion;
+
+GRANT EXECUTE ON FUNCTION public.fn_insignias_visitante(varchar)
+  TO rol_visitante, rol_institucion;
+
+GRANT EXECUTE ON FUNCTION public.fn_verificar_credencial(varchar, timestamp)
+  TO rol_guia, rol_comercio, rol_institucion;
+
+GRANT EXECUTE ON PROCEDURE public.sp_canjear_credencial(varchar, varchar, timestamp)
+  TO rol_guia, rol_comercio;
+
+GRANT EXECUTE ON PROCEDURE public.sp_crear_experiencia_promocional(
+    varchar, text, numeric, numeric, integer, date, date, varchar, varchar, varchar, varchar, varchar, integer[], varchar
+) TO rol_comercio, rol_guia;
 
 -- ============================================================================
 -- CUENTAS (usuarios con LOGIN) Y PRIVILEGIOS DE SISTEMA
